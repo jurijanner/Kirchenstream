@@ -59,7 +59,7 @@ Bau eines vollautomatischen, fehlertoleranten YouTube-Livestream-Zuspielers für
     - HDMI (Typ A): Mitte bei `X = 32.0 mm` (Breite ~16.0 mm, Höhe ~7.0 mm ab Platinenoberseite)
     - 3,5 mm Klinke: Mitte bei `X = 53.5 mm` (Ø ~7.0 mm)
   - **Anschlüsse (X = 85.0 mm Kante, Seitenwand):**
-    - RJ45-Ethernet (oben, `Y ≈ 45.75 mm`) und 2× Dual-USB-2.0 (`Y ≈ 27.0 mm` und `Y ≈ 9.0 mm`), stehen ca. `2.5 mm` über die Platinenkante über, Bauhöhe bis `16.0 mm` ab Platinenoberseite.
+    - RJ45-Ethernet (hinten, an der HDMI-/Strom-Seite, `Y ≈ 10.25 mm`) und 2× Dual-USB-2.0 (`Y ≈ 29.0 mm` und `Y ≈ 47.0 mm`, Richtung GPIO-Seite), stehen ca. `2.5 mm` über die Platinenkante über, Bauhöhe bis `16.0 mm` ab Platinenoberseite.
   - **microSD-Slot (X = 0 Kante, Platinenunterseite):** Mitte bei `Y = 28.0 mm`, Karte steht ca. `2.5 mm` über.
 - **Höhenaufbau & Sicherheitsabstände (Z-Achse):**
   - Abstandshalter unten (Standoffs): mind. `4.5 mm` unter Platine.

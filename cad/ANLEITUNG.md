@@ -68,7 +68,7 @@ Häufige Anpassungen:
 
 | Was messen | Erwartet | Variable |
 |---|---|---|
-| USB-/LAN-Buchsen: Mitte ab hinterer Platinenkante | 10.25 / 29.0 / 47.0 mm | `ANSCHLUESSE` |
+| LAN / USB / USB: Mitte ab hinterer Platinenkante (HDMI-Seite) | 10.25 / 29.0 / 47.0 mm | `ANSCHLUESSE` |
 | Taster: Gewindelänge unter dem Kragen | ≥ 3 mm + Mutter | `DECKEL_DICKE` |
 | Taster: größter Durchmesser unter dem Deckel (Mutter) | ≤ 22 mm | `TASTER_KOERPER_D` |
 | Säule zusammengeschraubt: Länge ohne Gewindezapfen | 48 mm | `SAEULE` / `KLEMMSPALT` |
