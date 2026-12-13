@@ -104,11 +104,11 @@ ANSCHLUESSE = [
     ("hinten", "Micro-USB",   10.6,  1.6, "rechteck", (13.0, 9.0)),
     ("hinten", "HDMI",        32.0,  3.0, "rechteck", (22.0, 13.0)),
     ("hinten", "Klinke",      53.5,  3.0, "rund",     (10.0,)),
-    # Pi 3B+ laut offizieller Zeichnung: USB 10.25 / 29.0, LAN 47.0
-    # (Pi 3B ohne Plus: 9.0 / 27.0 / 45.75) – bitte am echten Board nachmessen!
-    ("rechts", "USB 1",       10.25, 8.0, "rechteck", (15.0, 17.0)),
-    ("rechts", "USB 2",       29.0,  8.0, "rechteck", (15.0, 17.0)),
-    ("rechts", "LAN",         47.0,  6.8, "rechteck", (17.0, 15.0)),
+    # Rechte Seite, von hinten (HDMI-Seite) nach vorne (GPIO-Seite):
+    # LAN 10.25 / USB 29.0 / USB 47.0 – bitte am echten Board nachmessen!
+    ("rechts", "LAN",         10.25, 6.8, "rechteck", (17.0, 15.0)),
+    ("rechts", "USB 1",       29.0,  8.0, "rechteck", (15.0, 17.0)),
+    ("rechts", "USB 2",       47.0,  8.0, "rechteck", (15.0, 17.0)),
 ]
 MICROSD_SCHLITZ = False    # Schlitz in der linken Wand für die microSD-Karte
 
@@ -406,9 +406,9 @@ def baue_pi_attrappe():
     teile.append(quader(6.35, -UEBERSTAND_HINTEN, zo, 14.85, 5.0, zo + 3.0))   # Micro-USB
     teile.append(quader(24.5, -UEBERSTAND_HINTEN, zo, 39.5, 11.5, zo + 6.5))   # HDMI
     teile.append(quader(50.0, 0.0, zo, 57.0, 14.0, zo + 6.0))                   # Klinke
-    for y in (10.25, 29.0):                                                     # USB
+    teile.append(quader(66.0, 10.25 - 8.0, zo, PI_L + UEBERSTAND_RECHTS, 10.25 + 8.0, zo + 13.5))  # LAN
+    for y in (29.0, 47.0):                                                      # USB
         teile.append(quader(70.0, y - 6.6, zo, PI_L + UEBERSTAND_RECHTS, y + 6.6, zo + 16.0))
-    teile.append(quader(66.0, 47.0 - 8.0, zo, PI_L + UEBERSTAND_RECHTS, 47.0 + 8.0, zo + 13.5))
     teile.append(quader(22.5, 24.5, zo, 36.5, 38.5, zo + 9.5))                  # Kühlkörper
     teile.append(quader(7.0, 50.0, zo, 58.0, 56.0, zo + 22.0))                  # GPIO + Dupont
     teile.append(quader(-2.5, 22.0, zu - 1.5, 12.0, 34.0, zu))                  # microSD
