@@ -48,7 +48,7 @@ BODEN = 3.0                # Bodendicke
 ECKENRADIUS = 4.0          # Rundung der senkrechten Außenkanten
 
 # Innenraum rund um die Platine (Abstand Platinenkante -> Innenwand)
-LUFT_LINKS = 9.5           # links: Luft zur Wand (min. 3.0 wegen microSD)
+LUFT_LINKS = 4.0           # links: Luft zur Wand (min. 3.0 wegen microSD)
 FRONTBEREICH = 26.0        # vorne: Platz für den Taster
 UEBERSTAND_HINTEN = 1.0    # so weit ragen HDMI/Micro-USB über die Platinenkante
 UEBERSTAND_RECHTS = 2.5    # so weit ragen USB/LAN über die Platinenkante
@@ -63,9 +63,9 @@ PI_LOECHER = [(3.5, 3.5), (3.5, 52.5), (61.5, 3.5), (61.5, 52.5)]
 
 # ---------- Verschraubung (M2.5-Messing-Set) ----------
 SW_BOLZEN = 5.0            # Schlüsselweite der Sechskant-Abstandshalter
-SW_MUTTER = 5.0            # Schlüsselweite deiner M2.5-Muttern (nachmessen!)
+SW_MUTTER = 5.1            # Schlüsselweite deiner M2.5-Muttern (gemessen)
 MUTTER_HOEHE = 2.0         # Dicke der Muttern
-MUTTER_TASCHE_SW = 6.0     # Abstand der flachen Seiten der Muttertaschen
+MUTTER_TASCHE_SW = 5.6     # Abstand der flachen Seiten der Muttertaschen
 MUTTER_TASCHE_TIEFE = 2.6  # Tiefe der Muttertasche im Boden (von unten)
 LOCH_M25 = 2.9             # Durchgangsloch für M2.5
 GEWINDEZAPFEN = 6.0        # Länge Außengewinde der Abstandshalter ("+6")

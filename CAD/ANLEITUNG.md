@@ -49,7 +49,7 @@ Nur Unterteil, Deckel und Probestück werden exportiert. Die anderen Teile diene
 
 - **Schnellmessung:** Eine Kante anklicken, mit `Strg`+Klick eine zweite dazu nehmen. Neuere FreeCAD-Versionen zeigen Länge bzw. Abstand unten rechts in der Statusleiste.
 - **Messwerkzeug:** **Werkzeuge → Messen** (Lineal-Symbol). Zwei Kanten oder Flächen anklicken, dann erscheint das Maß im Bild. Ein Kreis ergibt den Durchmesser.
-- **Koordinaten:** Die Statusleiste zeigt die Position unter dem Mauszeiger. Der Nullpunkt ist die äußere hintere linke Unterkante der Box. Die Pi-Ecke (0,0) liegt bei **X = 11.9, Y = 3.9**, die Platinenoberseite bei **Z = 14.0**. Das Skript schreibt diese Werte nach jedem Lauf ins Ausgabefenster.
+- **Koordinaten:** Die Statusleiste zeigt die Position unter dem Mauszeiger. Der Nullpunkt ist die äußere hintere linke Unterkante der Box. Die Pi-Ecke (0,0) liegt bei **X = 6.4, Y = 3.9**, die Platinenoberseite bei **Z = 14.0**. Das Skript schreibt diese Werte nach jedem Lauf ins Ausgabefenster.
 - Die grüne Pi-Attrappe ist stark vereinfacht. Miss an den Ausschnitten im Unterteil.
 
 ### Maße ändern
@@ -81,7 +81,7 @@ Häufige Anpassungen:
 | LAN / USB / USB: Mitte ab hinterer Platinenkante (HDMI-Seite) | 10.25 / 29.0 / 47.0 mm | `ANSCHLUESSE` |
 | Taster: Gewindelänge unter dem Kragen | ≥ 3 mm + Mutter | `DECKEL_DICKE` |
 | Taster: größter Durchmesser unter dem Deckel (Mutter) | ≤ 22 mm | `TASTER_KOERPER_D` |
-| M2.5-Mutter: Abstand der flachen Seiten | 5.0 mm | `SW_MUTTER` |
+| M2.5-Mutter: Abstand der flachen Seiten | 5.1 mm | `SW_MUTTER` |
 | Abstandshalter M2.5x6 (innen/innen): Länge | 6 mm | `LASCHE_DICKE` |
 
 ---
@@ -104,7 +104,7 @@ Passt etwas nicht, Variable ändern, Skript neu ausführen und neu drucken.
 - Material: **PETG**, Schichthöhe 0.2 mm
 - 3 Perimeter (die Wände werden dann massiv), 20 % Infill
 - **Keine Stützstrukturen nötig.** Unterteil und Deckel sind schon richtig herum ausgerichtet.
-- Größe: Unterteil ca. 102 × 94 × 55 mm, Deckel ca. 102 × 88 × 18 mm (mit Laschen). Das passt auf jeden Drucker im Ohmlab, auch auf den Prusa MINI.
+- Größe: Unterteil ca. 97 × 94 × 55 mm, Deckel ca. 97 × 88 × 18 mm (mit Laschen). Das passt auf jeden Drucker im Ohmlab, auch auf den Prusa MINI.
 
 ---
 
