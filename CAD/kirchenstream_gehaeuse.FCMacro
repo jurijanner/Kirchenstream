@@ -24,10 +24,14 @@ Die Box-Rückseite (Anschlüsse) zeigt zum Fernseher, die Vorderseite mit dem
 Taster zum Benutzer. Für den Export wird alles so verschoben, dass die
 äußere hintere linke untere Ecke des Gehäuses bei (0, 0, 0) liegt.
 
-Deckelbefestigung: 3 Säulen aus zusammengeschraubten M2.5-Messing-
-Abstandshaltern (männlich/weiblich). Die hintere rechte Ecke hat keine Säule,
-weil dort USB- und HDMI-Seite direkt aneinanderstoßen; der Deckel wird dort
-durch seinen umlaufenden Zentrierrand gehalten.
+Deckelbefestigung (DECKEL_BEFESTIGUNG):
+  "pfosten": 3 gedruckte Eckpfosten, auf jedem steht EIN Abstandshalter
+             M2.5x15+6. Er wird von einer Mutter gehalten, die seitlich in einen
+             Schlitz im Pfosten geschoben wird. Die Deckelschraube greift oben
+             in den Abstandshalter.
+  "saeulen": 3 Säulen nur aus zusammengeschraubten Abstandshaltern.
+Die hintere rechte Ecke hat keine Befestigung, weil dort LAN- und HDMI-Seite
+direkt aneinanderstoßen; der Deckel wird dort durch seinen Zentrierrand gehalten.
 """
 
 import math
@@ -48,7 +52,7 @@ BODEN = 3.0                # Bodendicke
 ECKENRADIUS = 4.0          # Rundung der senkrechten Außenkanten
 
 # Innenraum rund um die Platine (Abstand Platinenkante -> Innenwand)
-LUFT_LINKS = 8.0           # links: Platz für die Deckelsäulen
+LUFT_LINKS = 9.5           # links: Platz für die Eckpfosten
 FRONTBEREICH = 26.0        # vorne: Platz für den Taster
 UEBERSTAND_HINTEN = 1.0    # so weit ragen HDMI/Micro-USB über die Platinenkante
 UEBERSTAND_RECHTS = 2.5    # so weit ragen USB/LAN über die Platinenkante
@@ -63,9 +67,10 @@ PI_LOECHER = [(3.5, 3.5), (3.5, 52.5), (61.5, 3.5), (61.5, 52.5)]
 
 # ---------- Verschraubung (M2.5-Messing-Set) ----------
 SW_BOLZEN = 5.0            # Schlüsselweite der Sechskant-Abstandshalter
-SW_MUTTER = 5.0            # Schlüsselweite M2.5-Mutter
-MUTTER_SPIEL = 0.3         # Zugabe für die Muttertasche (Druck-Toleranz)
-MUTTER_TASCHE_TIEFE = 2.6  # Tiefe der Muttertasche von unten (Mutter = 2.0 hoch)
+SW_MUTTER = 5.0            # Schlüsselweite deiner M2.5-Muttern (nachmessen!)
+MUTTER_HOEHE = 2.0         # Dicke der Muttern
+MUTTER_TASCHE_SW = 6.0     # Abstand der flachen Seiten der Muttertaschen
+MUTTER_TASCHE_TIEFE = 2.6  # Tiefe der Muttertasche im Boden (von unten)
 LOCH_M25 = 2.9             # Durchgangsloch für M2.5
 GEWINDEZAPFEN = 6.0        # Länge Außengewinde der Abstandshalter ("+6")
 ANKER_HOEHE = 6.5          # Höhe der Sockel ab Unterkante Boden (> GEWINDEZAPFEN!)
@@ -73,12 +78,20 @@ ANKER_D = 9.0              # Durchmesser der Sockel
 
 PI_ABSTANDSHALTER = 6.0    # Pi steht auf M2.5x6+6 (Platine 6 mm über Sockel)
 
-# Säulen für den Deckel: Abstandshalter von UNTEN nach OBEN (Körperlängen).
-# Alle Teile sind "männlich/weiblich" (z. B. M2.5x15+6).
-SAEULE = [15, 15, 12, 6]
-KLEMMSPALT = 0.2           # Säule endet so viel unter der Wandoberkante
-SAEULE_WANDABSTAND = 4.0   # Säulenmitte -> beide Innenwände
+# ---------- Deckelbefestigung ----------
+DECKEL_BEFESTIGUNG = "pfosten"   # "pfosten" oder "saeulen" (siehe oben)
 SAEULEN_ECKEN = ["hinten-links", "vorne-links", "vorne-rechts"]
+SAEULE_WANDABSTAND = 4.0   # Mitte Pfosten/Säule -> beide Innenwände
+KLEMMSPALT = 0.2           # Abstandshalter endet so viel unter der Wandoberkante
+
+# nur "pfosten":
+LICHTE_HOEHE = 40.7        # Platinenoberseite -> Deckelunterseite
+PFOSTEN_D = 9.0            # Durchmesser der gedruckten Eckpfosten
+PFOSTEN_BOLZEN = 15.0      # Körperlänge des Abstandshalters (M2.5x15+6)
+PFOSTEN_DACH = 3.0         # Kunststoff zwischen Pfostenoberkante und Mutter
+
+# nur "saeulen": Abstandshalter von UNTEN nach OBEN (alle männlich/weiblich)
+SAEULE = [15, 15, 12, 6]
 
 # ---------- Deckel ----------
 DECKEL_DICKE = 3.0         # muss zum Gewinde des Tasters passen!
@@ -106,9 +119,9 @@ ANSCHLUESSE = [
     ("hinten", "Klinke",      53.5,  3.0, "rund",     (10.0,)),
     # Rechte Seite, von hinten (HDMI-Seite) nach vorne (GPIO-Seite):
     # LAN 10.25 / USB 29.0 / USB 47.0 – bitte am echten Board nachmessen!
-    ("rechts", "LAN",         10.25, 6.8, "rechteck", (17.0, 15.0)),
-    ("rechts", "USB 1",       29.0,  8.0, "rechteck", (15.0, 17.0)),
-    ("rechts", "USB 2",       47.0,  8.0, "rechteck", (15.0, 17.0)),
+    ("rechts", "LAN",         10.25, 7.3, "rechteck", (17.0, 16.0)),
+    ("rechts", "USB 1",       29.0,  8.5, "rechteck", (16.0, 18.0)),
+    ("rechts", "USB 2",       47.0,  8.5, "rechteck", (16.0, 18.0)),
 ]
 MICROSD_SCHLITZ = False    # Schlitz in der linken Wand für die microSD-Karte
 
@@ -136,7 +149,7 @@ FUSS_TIEFE = 1.0
 EXPORT = True
 EXPORT_ORDNER = "export"   # relativ zum Skript
 STL_GENAUIGKEIT = 0.02     # max. Abweichung der STL-Dreiecke in mm
-PROBESTUECK = True         # kleines Teststück für Taster + Gewindesockel
+PROBESTUECK = True         # kleines Teststück: Taster, Sockel, Pfosten
 
 # =============================================================================
 #  AB HIER NUR ÄNDERN, WENN MAN WEISS, WAS MAN TUT
@@ -148,7 +161,12 @@ EPS = 0.01
 # ---------- abgeleitete Maße ----------
 Z_PLATINE_UNTEN = ANKER_HOEHE + PI_ABSTANDSHALTER
 Z_PLATINE_OBEN = Z_PLATINE_UNTEN + PI_DICKE
-Z_WAND = ANKER_HOEHE + sum(SAEULE) + KLEMMSPALT       # Wandoberkante
+if DECKEL_BEFESTIGUNG == "saeulen":
+    Z_WAND = ANKER_HOEHE + sum(SAEULE) + KLEMMSPALT   # Wandoberkante
+else:
+    Z_WAND = Z_PLATINE_OBEN + LICHTE_HOEHE
+Z_BOLZEN_OBEN = Z_WAND - KLEMMSPALT                   # Oberkante Abstandshalter
+Z_PFOSTEN = Z_BOLZEN_OBEN - PFOSTEN_BOLZEN            # Oberkante Eckpfosten
 Z_DECKEL_OBEN = Z_WAND + DECKEL_DICKE
 
 # Innenraum (Pi-Koordinaten)
@@ -208,11 +226,12 @@ def gerundeter_quader(x0, y0, x1, y1, z0, hoehe, r):
     return q
 
 
-def sechskant(cx, cy, z0, hoehe, sw):
-    """Sechskant-Prisma mit Schlüsselweite sw (Flanken parallel zur X-Achse)."""
+def sechskant(cx, cy, z0, hoehe, sw, winkel=30):
+    """Sechskant-Prisma mit Schlüsselweite sw.
+    winkel=30: flache Seiten parallel zur Y-Achse, winkel=0: parallel zur X-Achse."""
     r = sw / 2.0 / COS30
-    punkte = [V(cx + r * math.cos(math.radians(30 + 60 * i)),
-                cy + r * math.sin(math.radians(30 + 60 * i)), z0)
+    punkte = [V(cx + r * math.cos(math.radians(winkel + 60 * i)),
+                cy + r * math.sin(math.radians(winkel + 60 * i)), z0)
               for i in range(6)]
     punkte.append(punkte[0])
     return Part.Face(Part.makePolygon(punkte)).extrude(V(0, 0, hoehe))
@@ -285,8 +304,37 @@ def gewindesockel(cx, cy):
     """Sockel + Loch + Muttertasche von unten (für einen 'männlichen' Bolzen)."""
     sockel = zylinder(cx, cy, 0, ANKER_HOEHE, ANKER_D)
     loch = zylinder(cx, cy, -1, ANKER_HOEHE + 2, LOCH_M25)
-    tasche = sechskant(cx, cy, -1, MUTTER_TASCHE_TIEFE + 1, SW_MUTTER + MUTTER_SPIEL)
+    tasche = sechskant(cx, cy, -1, MUTTER_TASCHE_TIEFE + 1, MUTTER_TASCHE_SW)
     return sockel, [loch, tasche]
+
+
+def pfosten_ausschnitte(cx, cy, z_oben, richtung):
+    """Loch + seitlicher Mutterschlitz oben im Pfosten.
+    richtung = +1/-1: Schlitz öffnet nach +X/-X (zum Innenraum hin)."""
+    loch = zylinder(cx, cy, z_oben - GEWINDEZAPFEN - 2, GEWINDEZAPFEN + 3, LOCH_M25)
+    h = MUTTER_HOEHE + 0.4
+    z0 = z_oben - PFOSTEN_DACH - h
+    tasche = sechskant(cx, cy, z0, h, MUTTER_TASCHE_SW, winkel=0)
+    laenge = PFOSTEN_D / 2.0 + 2.0
+    x0, x1 = sorted((cx, cx + richtung * laenge))
+    kanal = quader(x0, cy - MUTTER_TASCHE_SW / 2, z0, x1, cy + MUTTER_TASCHE_SW / 2, z0 + h)
+    return [loch, tasche, kanal]
+
+
+def pfosten(cx, cy):
+    """Gedruckter Eckpfosten, mit den beiden nächsten Innenwänden verbunden."""
+    r = PFOSTEN_D / 2.0
+    links = cx < (XI0 + XI1) / 2
+    hinten = cy < (YI0 + YI1) / 2
+    xw = XI0 - 0.5 if links else XI1 + 0.5
+    yw = YI0 - 0.5 if hinten else YI1 + 0.5
+    teile = [
+        zylinder(cx, cy, 0, Z_PFOSTEN, PFOSTEN_D),
+        quader(min(cx, xw), cy - r, 0, max(cx, xw), cy + r, Z_PFOSTEN),
+        quader(cx - r, min(cy, yw), 0, cx + r, max(cy, yw), Z_PFOSTEN),
+    ]
+    richtung = 1 if links else -1
+    return vereinigen(teile), pfosten_ausschnitte(cx, cy, Z_PFOSTEN, richtung)
 
 
 # =============================================================================
@@ -300,9 +348,17 @@ def baue_unterteil():
 
     plus, minus = [], []
 
-    # Sockel für Pi und Säulen
-    for (x, y) in list(PI_LOECHER) + saeulen_positionen():
+    # Sockel für den Pi
+    for (x, y) in PI_LOECHER:
         s, w = gewindesockel(x, y)
+        plus.append(s)
+        minus += w
+    # Deckelbefestigung
+    for (x, y) in saeulen_positionen():
+        if DECKEL_BEFESTIGUNG == "saeulen":
+            s, w = gewindesockel(x, y)
+        else:
+            s, w = pfosten(x, y)
         plus.append(s)
         minus += w
 
@@ -381,14 +437,16 @@ def baue_deckel():
 
 
 # =============================================================================
-#  Probestück: Tasterloch, Gewindesockel mit Muttertasche, Deckelschraube
+#  Probestück: Tasterloch, Gewindesockel, Pfosten-Oberteil, Deckelschraube
 # =============================================================================
 
 def baue_probestueck():
     platte = gerundeter_quader(0, 0, 56, 28, 0, DECKEL_DICKE, 2.0)
-    sockel, w = gewindesockel(46, 14)
-    teil = platte.fuse(sockel)
-    minus = list(w)
+    sockel, w = gewindesockel(48, 14)
+    stummel_h = PFOSTEN_DACH + MUTTER_HOEHE + 0.4 + 3.0
+    stummel = zylinder(31, 19, 0, stummel_h, PFOSTEN_D)
+    teil = platte.fuse([sockel, stummel])
+    minus = list(w) + pfosten_ausschnitte(31, 19, stummel_h, +1)
     minus.append(zylinder(14, 14, -1, DECKEL_DICKE + 2, TASTER_LOCH))
     # Deckelschraube (Senkung oben, wie am Deckel in Drucklage unten)
     minus.append(zylinder(31, 6, -1, DECKEL_DICKE + 2, LOCH_M25))
@@ -403,12 +461,13 @@ def baue_probestueck():
 def baue_pi_attrappe():
     zu, zo = Z_PLATINE_UNTEN, Z_PLATINE_OBEN
     teile = [gerundeter_quader(0, 0, PI_L, PI_B, zu, PI_DICKE, PI_ECKENRADIUS)]
-    teile.append(quader(6.35, -UEBERSTAND_HINTEN, zo, 14.85, 5.0, zo + 3.0))   # Micro-USB
-    teile.append(quader(24.5, -UEBERSTAND_HINTEN, zo, 39.5, 11.5, zo + 6.5))   # HDMI
-    teile.append(quader(50.0, 0.0, zo, 57.0, 14.0, zo + 6.0))                   # Klinke
-    teile.append(quader(66.0, 10.25 - 8.0, zo, PI_L + UEBERSTAND_RECHTS, 10.25 + 8.0, zo + 13.5))  # LAN
+    # Buchsen etwas größer als nominal (am echten Pi bis 1 mm größer gemessen)
+    teile.append(quader(6.1, -UEBERSTAND_HINTEN, zo, 15.1, 5.0, zo + 4.0))     # Micro-USB
+    teile.append(quader(24.0, -UEBERSTAND_HINTEN, zo, 40.0, 11.5, zo + 7.5))   # HDMI
+    teile.append(quader(49.5, 0.0, zo, 57.5, 14.0, zo + 7.0))                   # Klinke
+    teile.append(quader(66.0, 10.25 - 8.5, zo, PI_L + UEBERSTAND_RECHTS, 10.25 + 8.5, zo + 14.5))  # LAN
     for y in (29.0, 47.0):                                                      # USB
-        teile.append(quader(70.0, y - 6.6, zo, PI_L + UEBERSTAND_RECHTS, y + 6.6, zo + 16.0))
+        teile.append(quader(70.0, y - 7.1, zo, PI_L + UEBERSTAND_RECHTS, y + 7.1, zo + 17.0))
     teile.append(quader(22.5, 24.5, zo, 36.5, 38.5, zo + 9.5))                  # Kühlkörper
     teile.append(quader(7.0, 50.0, zo, 58.0, 56.0, zo + 22.0))                  # GPIO + Dupont
     teile.append(quader(-2.5, 22.0, zu - 1.5, 12.0, 34.0, zu))                  # microSD
@@ -421,7 +480,10 @@ def baue_bolzen():
     for (x, y) in PI_LOECHER:
         teile.append(sechskant(x, y, ANKER_HOEHE, PI_ABSTANDSHALTER, SW_BOLZEN))
     for (x, y) in saeulen_positionen():
-        teile.append(sechskant(x, y, ANKER_HOEHE, sum(SAEULE), SW_BOLZEN))
+        if DECKEL_BEFESTIGUNG == "saeulen":
+            teile.append(sechskant(x, y, ANKER_HOEHE, sum(SAEULE), SW_BOLZEN))
+        else:
+            teile.append(sechskant(x, y, Z_PFOSTEN, PFOSTEN_BOLZEN, SW_BOLZEN))
     return vereinigen(teile)
 
 
@@ -448,6 +510,13 @@ def pruefe(unterteil, deckel, pi, bolzen, taster):
         warnung("ANKER_HOEHE ist kleiner als der Gewindezapfen – Gewinde schaut unten heraus.")
     if MUTTER_TASCHE_TIEFE > ANKER_HOEHE - BODEN:
         warnung("Muttertasche ist tiefer als der Sockel über dem Boden.")
+    eckmass = SW_MUTTER / COS30
+    if MUTTER_TASCHE_SW > eckmass - 0.15:
+        warnung("Muttertasche (SW %.2f) ist fast so groß wie das Eckmaß der Mutter "
+                "(%.2f) – die Mutter kann sich darin drehen. SW_MUTTER nachmessen!"
+                % (MUTTER_TASCHE_SW, eckmass))
+    if DECKEL_BEFESTIGUNG == "pfosten" and Z_PFOSTEN < Z_PLATINE_OBEN + 5:
+        warnung("Eckpfosten sehr niedrig – LICHTE_HOEHE oder PFOSTEN_BOLZEN prüfen.")
     lichte_hoehe = Z_WAND - Z_PLATINE_OBEN
     if lichte_hoehe < 38.0:
         warnung("Lichte Höhe über der Platine nur %.1f mm (< 38 mm)." % lichte_hoehe)
@@ -469,10 +538,13 @@ def pruefe(unterteil, deckel, pi, bolzen, taster):
     if v > 0.5:
         warnung("Taster kollidiert mit einer Säule (%.1f mm³)." % v)
 
-    r_tasche = (SW_MUTTER + MUTTER_SPIEL) / 2 / COS30
+    r_tasche = MUTTER_TASCHE_SW / 2 / COS30
     if FUESSE:
         for (fx, fy) in fuss_positionen():
-            for (x, y) in list(PI_LOECHER) + saeulen_positionen():
+            taschen = list(PI_LOECHER)
+            if DECKEL_BEFESTIGUNG == "saeulen":
+                taschen += saeulen_positionen()
+            for (x, y) in taschen:
                 if math.hypot(fx - x, fy - y) < FUSS_D / 2 + r_tasche + 0.5:
                     warnung("Fuß bei (%.1f, %.1f) überschneidet eine Muttertasche." % (fx, fy))
     return ok
@@ -575,9 +647,15 @@ def main():
     App.Console.PrintMessage("Platine: Unterseite %.1f mm, Oberseite %.1f mm über Tisch\n"
                              % (Z_PLATINE_UNTEN, Z_PLATINE_OBEN))
     App.Console.PrintMessage("Lichte Höhe über Platine: %.1f mm\n" % (Z_WAND - Z_PLATINE_OBEN))
-    App.Console.PrintMessage("Säule je Ecke (unten -> oben): %s  = %.0f mm, %d Säulen\n"
-                             % (" + ".join("M2.5x%g+6" % s for s in SAEULE),
-                                sum(SAEULE), len(SAEULEN_ECKEN)))
+    if DECKEL_BEFESTIGUNG == "saeulen":
+        App.Console.PrintMessage("Säule je Ecke (unten -> oben): %s  = %.0f mm, %d Säulen\n"
+                                 % (" + ".join("M2.5x%g+6" % s for s in SAEULE),
+                                    sum(SAEULE), len(SAEULEN_ECKEN)))
+    else:
+        App.Console.PrintMessage("Deckel: %d Eckpfosten (Oberkante %.1f mm) mit je 1x M2.5x%g+6\n"
+                                 % (len(SAEULEN_ECKEN), Z_PFOSTEN, PFOSTEN_BOLZEN))
+    App.Console.PrintMessage("Pi-Ecke (0,0) liegt im Modell bei X = %.1f, Y = %.1f\n"
+                             % (-XO0, -YO0))
     App.Console.PrintMessage("Unterteil-Volumen: %.1f cm³, Deckel: %.1f cm³\n"
                              % (unterteil.Volume / 1000, deckel.Volume / 1000))
     App.Console.PrintMessage("Prüfung: %s\n" % ("alles in Ordnung" if alles_ok
