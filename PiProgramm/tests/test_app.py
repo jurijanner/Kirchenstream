@@ -249,3 +249,94 @@ def test_press_when_tv_does_not_answer_stops(tmp_path):
         assert app.state is State.IDLE
 
     asyncio.run(scenario())
+
+
+# ---------------------------------------------------------------- angekündigte Übertragungen
+
+from fakes import FakeSchedule  # noqa: E402
+
+from kirchenstream.stream import ResolveResult, Status  # noqa: E402
+
+
+def make_sched_app(tmp_path, resolver, start_in, clock):
+    app, player, cec = make_app(tmp_path, resolver)
+    app.cfg.timing.wait_poll_interval = 0.01
+    app.schedule = FakeSchedule(clock[0] + start_in if start_in is not None else None)
+    app.wallclock = lambda: clock[0]
+    return app, player, cec
+
+
+def test_next_stream_far_away_is_announced(tmp_path):
+    async def scenario():
+        clock = [1_800_000_000.0]
+        app, player, cec = make_sched_app(tmp_path, FakeResolver(NOT_LIVE), 5 * 3600, clock)
+        app.press()
+        await app.session_task
+        assert player.screens == ["wait", "not_live_next"]
+        assert cec.calls[-1] == "release:off"
+
+    asyncio.run(scenario())
+
+
+def test_no_schedule_shows_plain_notice(tmp_path):
+    async def scenario():
+        clock = [1_800_000_000.0]
+        app, player, cec = make_sched_app(tmp_path, FakeResolver(NOT_LIVE), None, clock)
+        app.press()
+        await app.session_task
+        assert player.screens == ["wait", "not_live"]
+
+    asyncio.run(scenario())
+
+
+def test_stream_starting_soon_waits_and_plays(tmp_path):
+    async def scenario():
+        clock = [1_800_000_000.0]
+        app, player, cec = make_sched_app(tmp_path, FakeResolver(NOT_LIVE, NOT_LIVE, LIVE), 10 * 60, clock)
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        assert player.screens[:2] == ["wait", "waiting"]
+        assert "release:off" not in cec.calls  # Fernseher blieb an
+        app.on_cec_event("source_lost", {})
+        await app.session_task
+
+    asyncio.run(scenario())
+
+
+def test_waiting_can_be_ended_with_button(tmp_path):
+    async def scenario():
+        clock = [1_800_000_000.0]
+        app, player, cec = make_sched_app(tmp_path, FakeResolver(NOT_LIVE), 60, clock)
+        app.cfg.timing.wait_poll_interval = 5
+        app.press()
+        await until(lambda: bool(player.screens) and player.screens[-1] == "waiting_soon")
+        app.press()
+        await asyncio.wait_for(app.session_task, 2)
+        assert cec.calls[-1] == "release:off"
+
+    asyncio.run(scenario())
+
+
+def test_waiting_gives_up_when_stream_never_starts(tmp_path):
+    async def scenario():
+        clock = [1_800_000_000.0]
+        app, player, cec = make_sched_app(tmp_path, FakeResolver(NOT_LIVE), 5 * 60, clock)
+        app.press()
+        await until(lambda: app.state is State.WAITING)
+        clock[0] += 60 * 60  # eine Stunde später
+        await asyncio.wait_for(app.session_task, 2)
+        assert player.screens[-1] == "not_live"
+
+    asyncio.run(scenario())
+
+
+def test_upcoming_from_live_url_is_used_directly(tmp_path):
+    async def scenario():
+        clock = [1_800_000_000.0]
+        upcoming = ResolveResult(Status.NOT_LIVE, next_start=clock[0] + 3 * 3600)
+        app, player, cec = make_sched_app(tmp_path, FakeResolver(upcoming), None, clock)
+        app.press()
+        await app.session_task
+        assert player.screens[-1] == "not_live_next"
+
+    asyncio.run(scenario())

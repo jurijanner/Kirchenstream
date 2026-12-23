@@ -93,3 +93,13 @@ class FakeResolver:
         if len(self.results) > 1:
             return self.results.pop(0)
         return self.results[0]
+
+
+class FakeSchedule:
+    def __init__(self, start=None):
+        self.start = start
+        self.calls = 0
+
+    async def next_start(self):
+        self.calls += 1
+        return self.start

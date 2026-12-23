@@ -67,6 +67,7 @@ Weitere Hilfen:
 
 ```bash
 kirchenstream --test-resolve     # fragt YouTube einmal ab: läuft gerade etwas?
+kirchenstream --test-schedule    # sucht die nächste angekündigte Übertragung
 kirchenstream --check-config     # zeigt die gültige Konfiguration
 kirchenstream --render-screens ~/tafeln   # Hinweistafeln als PNG speichern
 ```
@@ -77,6 +78,8 @@ kirchenstream --render-screens ~/tafeln   # Hinweistafeln als PNG speichern
 |---|---|
 | Taste, Stream läuft | TV an, Pi als Quelle, „Bitte warten …“, dann Gottesdienst |
 | Taste, kein Stream | Tafel „Aktuell läuft keine Übertragung“ (30 s), danach TV aus |
+| … und eine Übertragung ist angekündigt | zusätzlich „Nächste Übertragung: am Samstag, den 26.12., um 10:00 Uhr“ |
+| … und sie beginnt in höchstens 30 Minuten | TV bleibt an, „Die Übertragung beginnt um … Uhr – noch etwa … Minuten“, der Gottesdienst startet von selbst |
 | Taste während der Wiedergabe | Wiedergabe beenden, TV aus |
 | Taste, aber TV zeigt gerade etwas anderes oder ist aus | zurück zum Gottesdienst (statt beenden) |
 | Gottesdienst endet | Tafel „Die Übertragung ist beendet“ (10 s), danach TV aus |
@@ -108,6 +111,7 @@ PiProgramm/
     button.py     Taster an GPIO 3 (gpiozero)
     cec.py        Fernsehersteuerung über cec-ctl, Mithören von Umschaltungen
     stream.py     Live-Abfrage über yt-dlp
+    schedule.py   angekündigte Übertragungen des Kanals (…/streams)
     vlc_player.py Wiedergabe mit VLC (steuert vlc_worker.py als eigenen Prozess)
     vlc_worker.py VLC-Hilfsprozess (libvlc, Hardware-Dekodierung, DRM-Ausgabe)
     player.py     mpv-Steuerung über JSON-IPC (Rückfallebene)

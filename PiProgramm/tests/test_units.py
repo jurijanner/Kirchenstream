@@ -302,3 +302,76 @@ def test_cec_hdmi_address_drop():
         await ctl.close()
 
     asyncio.run(scenario())
+
+
+# ---------------------------------------------------------------- angekündigte Übertragungen
+
+from datetime import datetime  # noqa: E402
+
+from kirchenstream.schedule import (  # noqa: E402
+    ScheduleFinder, describe_start, streams_url_for, upcoming_from_entries,
+)
+
+
+def test_describe_start():
+    now = datetime(2026, 12, 23, 14, 0).timestamp()
+    assert describe_start(datetime(2026, 12, 23, 17, 0).timestamp(), now) == "heute um 17:00 Uhr"
+    assert describe_start(datetime(2026, 12, 24, 10, 0).timestamp(), now) == \
+        "morgen, Donnerstag, den 24.12., um 10:00 Uhr"
+    assert describe_start(datetime(2026, 12, 26, 10, 0).timestamp(), now) == \
+        "am Samstag, den 26.12., um 10:00 Uhr"
+
+
+def test_streams_url():
+    assert streams_url_for(config.StreamConfig()) == "https://www.youtube.com/@StNikolaiLivestream/streams"
+    assert streams_url_for(config.StreamConfig(url="https://www.youtube.com/watch?v=x")) is None
+
+
+def test_upcoming_from_entries():
+    now = 1_800_000_000
+    entries = [
+        {"id": "a", "live_status": "is_upcoming", "release_timestamp": now + 7200},
+        {"id": "b", "live_status": "is_upcoming", "release_timestamp": now + 3600},
+        {"id": "c", "live_status": "was_live", "duration": 3600, "release_timestamp": now - 86400},
+        {"id": "d", "live_status": "is_upcoming"},
+        {"id": "e", "live_status": "is_upcoming", "release_timestamp": now - 30 * 86400},  # verwaist
+    ]
+    times, unknown = upcoming_from_entries(entries, now)
+    assert sorted(times) == [now + 3600, now + 7200]
+    assert unknown == ["d"]
+
+
+def test_resolver_reports_upcoming_start():
+    info = {"live_status": "is_upcoming", "release_timestamp": 1_800_003_600}
+    result = target_from_info(info, allow_vod=False)
+    assert result.status is Status.NOT_LIVE and result.next_start == 1_800_003_600
+
+
+def test_schedule_finder_with_fake_ytdlp(tmp_path):
+    entries = [{"id": "x", "live_status": "is_upcoming", "release_timestamp": 1_800_007_200},
+               {"id": "y", "live_status": "is_upcoming", "release_timestamp": 1_800_003_600}]
+    script = _fake_ytdlp(tmp_path, f"print(json.dumps({json.dumps({'entries': entries})}))")
+    cfg = config.StreamConfig(ytdlp=script)
+    finder = ScheduleFinder(cfg, clock=lambda: 1_800_000_000)
+    assert asyncio.run(finder.next_start()) == 1_800_003_600
+
+
+def test_schedule_finder_looks_up_videos_without_time(tmp_path):
+    script = _fake_ytdlp(tmp_path, """
+        if "--flat-playlist" in sys.argv:
+            print(json.dumps({"entries": [{"id": "x", "live_status": "is_upcoming"}]}))
+        else:
+            print(json.dumps({"live_status": "is_upcoming", "release_timestamp": 1_800_001_800}))
+    """)
+    finder = ScheduleFinder(config.StreamConfig(ytdlp=script), clock=lambda: 1_800_000_000)
+    assert asyncio.run(finder.next_start()) == 1_800_001_800
+
+
+def test_dynamic_screen_renders(tmp_path):
+    pytest.importorskip("PIL")
+    if not os.path.exists(config.ScreenConfig().font_bold):
+        pytest.skip("DejaVu-Schrift nicht installiert")
+    screens = Screens(config.ScreenConfig(), tmp_path)
+    screen = screens.custom("waiting", 1, uhrzeit="17:00", minuten="12")
+    assert screen.path is not None and screen.path.exists()
+    assert "17:00" in screen.title and "12" in screen.subtitle

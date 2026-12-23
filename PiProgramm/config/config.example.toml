@@ -49,6 +49,10 @@ allow_vod = false
 # power_on_delay = 3.0
 
 [timing]
+# Beginnt die nächste angekündigte Übertragung in höchstens so vielen Minuten,
+# bleibt der Fernseher an und der Gottesdienst startet von selbst (0 = nie warten).
+# wait_before_start = 30
+# wait_after_start = 20   # so lange nach der geplanten Zeit noch warten (Minuten)
 # notice_duration = 30    # Tafel "Aktuell läuft keine Übertragung" (Sekunden)
 # ended_duration = 10     # Tafel "Die Übertragung ist beendet" (Sekunden)
 # reconnect_window = 120  # so lange nach einem Abbruch neu verbinden (Sekunden)
@@ -58,6 +62,8 @@ allow_vod = false
 # text_size = 62
 
 # Eigene Texte (Überschrift, Untertitel). Mögliche Tafeln:
-# wait, not_live, no_network, error, ended, reconnect
+# wait, not_live, no_network, error, ended, reconnect,
+# not_live_next ({wann}), waiting ({uhrzeit}, {minuten}), waiting_soon
+# "\n" erzwingt einen Zeilenumbruch.
 # [screens.texts]
 # not_live = ["Aktuell läuft keine Übertragung.", "Bitte versuchen Sie es später noch einmal."]

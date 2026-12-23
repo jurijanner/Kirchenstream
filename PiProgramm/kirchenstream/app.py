@@ -25,12 +25,14 @@ import asyncio
 import contextlib
 import enum
 import logging
+import math
 import time
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
 from .config import Config
-from .screens import Screens
+from .schedule import describe_start
+from .screens import Screen, Screens
 from .stream import PlayTarget, ResolveResult, Status
 
 log = logging.getLogger(__name__)
@@ -41,6 +43,7 @@ class State(enum.Enum):
     STARTING = "Start"
     PLAYING = "Wiedergabe"
     RECONNECTING = "Neuverbinden"
+    WAITING = "Warten auf Beginn"
     NOTICE = "Hinweis"
     STOPPING = "Beenden"
 
@@ -68,13 +71,16 @@ STATUS_SCREENS = {
 
 class App:
     def __init__(self, cfg: Config, player, cec, resolver, screens: Screens,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, schedule=None,
+                 wallclock: Callable[[], float] = time.time):
         self.cfg = cfg
         self.player = player
         self.cec = cec
         self.resolver = resolver
         self.screens = screens
         self.clock = clock
+        self.schedule = schedule      # sucht angekündigte Übertragungen (optional)
+        self.wallclock = wallclock    # echte Uhrzeit für Startzeiten
         self._state = State.IDLE
         self._session: Session | None = None
         self._session_task: asyncio.Task | None = None
@@ -113,7 +119,7 @@ class App:
         elif state is State.PLAYING:
             if not self._press_busy:
                 asyncio.create_task(self._press_while_playing(), name="press")
-        elif state in (State.NOTICE, State.RECONNECTING) and self._session is not None:
+        elif state in (State.NOTICE, State.RECONNECTING, State.WAITING) and self._session is not None:
             self._session.stop_requested.set()
         else:
             log.info("Tastendruck in diesem Zustand ohne Wirkung")
@@ -202,6 +208,9 @@ class App:
         self._set_state(State.STARTING)
         # YouTube sofort abfragen; das dauert am längsten.
         resolve_task = asyncio.create_task(self.resolver.resolve(), name="resolve")
+        # Gleichzeitig nach angekündigten Übertragungen suchen (falls gerade nichts läuft)
+        schedule_task = (asyncio.create_task(self.schedule.next_start(), name="schedule")
+                         if self.schedule is not None else None)
         try:
             async def switch_tv_on() -> None:
                 # Erst merken, ob der Fernseher schon an war, dann einschalten.
@@ -216,17 +225,18 @@ class App:
             if outcome is Outcome.ABORTED:
                 release = False
                 return
-            release = await self._handle_result(session, result)
+            release = await self._handle_result(session, result, schedule_task)
         except asyncio.CancelledError:
             release = False
             raise
         except Exception:  # noqa: BLE001 - Sitzung immer sauber beenden
             log.exception("Fehler in der Sitzung")
         finally:
-            if not resolve_task.done():
-                resolve_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError, Exception):
-                    await resolve_task
+            for task in (resolve_task, schedule_task):
+                if task is not None and not task.done():
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await task
             self._set_state(State.STOPPING)
             with contextlib.suppress(Exception):
                 await self.player.stop()
@@ -239,19 +249,79 @@ class App:
             self._set_state(State.IDLE)
             log.info("Sitzung beendet")
 
-    async def _handle_result(self, session: Session, result: ResolveResult) -> bool:
+    async def _handle_result(self, session: Session, result: ResolveResult,
+                             schedule_task: asyncio.Task | None = None) -> bool:
         """Liefert True, wenn der Fernseher am Ende freigegeben werden soll."""
+        timing = self.cfg.timing
         if result.status is Status.LIVE and result.target is not None:
             return await self._play(session, result.target)
-        return await self._notice(session, STATUS_SCREENS.get(result.status, "error"),
-                                  self.cfg.timing.notice_duration)
+        if result.status is not Status.NOT_LIVE:
+            return await self._notice(session, STATUS_SCREENS.get(result.status, "error"),
+                                      timing.notice_duration)
 
-    async def _notice(self, session: Session, kind: str, duration: float) -> bool:
+        # Keine Übertragung: Ist eine angekündigt?
+        next_start = result.next_start
+        if next_start is None and schedule_task is not None:
+            outcome, value = await self._wait(session, schedule_task)
+            if outcome is Outcome.ABORTED:
+                return False
+            if outcome is Outcome.BUTTON:
+                return True
+            next_start = value
+        now = self.wallclock()
+        if next_start is not None:
+            until_start = next_start - now
+            if (timing.wait_before_start > 0 and until_start <= timing.wait_before_start * 60
+                    and -until_start <= timing.wait_after_start * 60):
+                return await self._wait_for_start(session, next_start)
+            if until_start > 0:
+                screen = await asyncio.to_thread(
+                    self.screens.custom, "not_live_next", wann=describe_start(next_start, now))
+                return await self._notice(session, screen, timing.notice_duration)
+        return await self._notice(session, "not_live", timing.notice_duration)
+
+    async def _notice(self, session: Session, kind: str | Screen, duration: float) -> bool:
         self._set_state(State.NOTICE)
         await self._ensure_player()
-        await self.player.show_screen(self.screens.get(kind))
+        screen = kind if isinstance(kind, Screen) else self.screens.get(kind)
+        await self.player.show_screen(screen)
         outcome, _ = await self._wait(session, asyncio.sleep(duration))
         return outcome is not Outcome.ABORTED
+
+    async def _wait_for_start(self, session: Session, start: float) -> bool:
+        """Übertragung beginnt bald: Hinweis zeigen, Fernseher anlassen, von selbst starten."""
+        timing = self.cfg.timing
+        self._set_state(State.WAITING)
+        log.info("Übertragung beginnt %s – warte darauf", describe_start(start, self.wallclock()))
+        shift = 0
+        while True:
+            now = self.wallclock()
+            minutes = math.ceil((start - now) / 60)
+            if minutes >= 2:
+                values = {"uhrzeit": time.strftime("%H:%M", time.localtime(start)), "minuten": str(minutes)}
+                screen = await asyncio.to_thread(self.screens.custom, "waiting", shift, **values)
+            else:
+                screen = await asyncio.to_thread(self.screens.custom, "waiting_soon", shift)
+            shift += 1
+            await self._ensure_player()
+            await self.player.show_screen(screen)
+
+            interval = timing.wait_poll_interval if start - now > 180 else min(20.0, timing.wait_poll_interval)
+            outcome, _ = await self._wait(session, asyncio.sleep(interval))
+            if outcome is not Outcome.DONE:
+                return outcome is Outcome.BUTTON
+            outcome, result = await self._wait(session, self.resolver.resolve())
+            if outcome is not Outcome.DONE:
+                return outcome is Outcome.BUTTON
+            assert isinstance(result, ResolveResult)
+            if result.status is Status.LIVE and result.target is not None:
+                log.info("Übertragung hat begonnen")
+                return await self._play(session, result.target)
+            if result.next_start:
+                start = result.next_start  # Beginn wurde verschoben
+            if self.wallclock() - start > timing.wait_after_start * 60:
+                log.info("Übertragung hat nicht begonnen – gebe auf")
+                return await self._notice(session, "not_live", timing.notice_duration)
 
     async def _play(self, session: Session, target: PlayTarget) -> bool:
         timing = self.cfg.timing

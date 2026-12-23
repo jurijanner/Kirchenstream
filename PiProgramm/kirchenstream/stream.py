@@ -43,6 +43,8 @@ class ResolveResult:
     status: Status
     target: PlayTarget | None = None
     detail: str = ""
+    # Geplanter Beginn (Unix-Zeit), falls YouTube eine angekündigte Übertragung meldet
+    next_start: float | None = None
 
 
 # Meldungen von yt-dlp, die bedeuten: Es läuft gerade nichts.
@@ -90,6 +92,10 @@ def target_from_info(info: dict, allow_vod: bool) -> ResolveResult:
     title = str(info.get("title") or "")
 
     if not is_live:
+        if live_status == "is_upcoming":
+            ts = info.get("release_timestamp")
+            return ResolveResult(Status.NOT_LIVE, detail="angekündigt",
+                                 next_start=float(ts) if isinstance(ts, (int, float)) else None)
         playable_vod = allow_vod and live_status in (None, "not_live", "was_live")
         if not playable_vod:
             return ResolveResult(Status.NOT_LIVE, detail=f"live_status={live_status}")
@@ -142,6 +148,8 @@ class Resolver:
             "--no-playlist",
             "--no-warnings",
             "--socket-timeout", "15",
+            # Angekündigte Übertragungen liefern dann JSON mit Startzeit statt eines Fehlers
+            "--ignore-no-formats-error",
             "-f", self.cfg.format,
             "-j",
             self.cfg.url,

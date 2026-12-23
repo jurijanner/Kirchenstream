@@ -34,7 +34,16 @@ DEFAULT_TEXTS: dict[str, list[str]] = {
     "error": ["Die Übertragung konnte nicht gestartet werden.", "Bitte versuchen Sie es später noch einmal."],
     "ended": ["Die Übertragung ist beendet.", ""],
     "reconnect": ["Verbindung unterbrochen …", "Bitte warten, die Übertragung wird fortgesetzt."],
+    # Mit Platzhaltern, werden bei Bedarf gezeichnet:
+    #   {wann} z. B. "am Samstag, den 26.12., um 10:00 Uhr", {uhrzeit} "10:00", {minuten} "12"
+    "not_live_next": ["Aktuell läuft keine Übertragung.", "Nächste Übertragung:\n{wann}"],
+    "waiting": ["Die Übertragung beginnt um {uhrzeit} Uhr.",
+                "Noch etwa {minuten} Minuten.\nDer Gottesdienst startet von selbst."],
+    "waiting_soon": ["Die Übertragung beginnt gleich.",
+                     "Bitte noch einen Moment Geduld.\nDer Gottesdienst startet von selbst."],
 }
+# Tafeln mit Platzhaltern werden nicht beim Start, sondern bei Bedarf gezeichnet.
+DYNAMIC_KINDS = ("not_live_next", "waiting", "waiting_soon")
 
 RELEASE_MODES = ("standby", "inactive_source", "none")
 PLAYER_BACKENDS = ("vlc", "mpv")
@@ -57,6 +66,11 @@ class StreamConfig:
     # Kurzer Verbindungstest vor der Abfrage. Leer = abgeschaltet.
     network_check_host: str = "www.youtube.com"
     network_check_timeout: float = 8.0
+    # Angekündigte Übertragungen nachschlagen, wenn gerade nichts läuft.
+    schedule_enabled: bool = True
+    # Liste der Livestreams des Kanals. Leer = aus url abgeleitet (…/live → …/streams).
+    schedule_url: str = ""
+    schedule_timeout: float = 45.0
 
 
 @dataclass
@@ -144,6 +158,13 @@ class TimingConfig:
     reconnect_interval: float = 10.0
     # Maximale Anzahl Neuverbindungen ohne längere stabile Wiedergabe dazwischen.
     max_reconnects: int = 5
+    # Beginnt die nächste Übertragung in höchstens so vielen Minuten, bleibt der
+    # Fernseher an und der Gottesdienst startet von selbst. 0 = nie warten.
+    wait_before_start: float = 30.0
+    # So lange nach der geplanten Zeit wird noch gewartet (Minuten).
+    wait_after_start: float = 20.0
+    # Abstand der Nachfragen bei YouTube während des Wartens (Sekunden).
+    wait_poll_interval: float = 60.0
 
 
 @dataclass

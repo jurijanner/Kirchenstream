@@ -3,6 +3,7 @@
 Zusätzliche Hilfsfunktionen zum Testen:
     --check-config        Konfiguration prüfen und anzeigen
     --test-resolve        YouTube einmal abfragen und das Ergebnis ausgeben
+    --test-schedule       nächste angekündigte Übertragung suchen
     --render-screens DIR  Hinweistafeln als PNG in DIR speichern (zum Anschauen)
 
 Ein Tastendruck lässt sich auch ohne Taster auslösen:
@@ -25,6 +26,7 @@ from .button import GpioButton
 from .cec import CecController
 from .player import MpvPlayer, default_runtime_dir
 from .screens import Screens
+from .schedule import ScheduleFinder, describe_start
 from .stream import Resolver
 from .vlc_player import VlcPlayer
 
@@ -38,6 +40,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--debug", action="store_true", help="ausführliche Protokollierung")
     ap.add_argument("--check-config", action="store_true", help="Konfiguration prüfen und anzeigen")
     ap.add_argument("--test-resolve", action="store_true", help="YouTube einmal abfragen")
+    ap.add_argument("--test-schedule", action="store_true", help="nächste angekündigte Übertragung suchen")
     ap.add_argument("--render-screens", type=Path, metavar="DIR", help="Hinweistafeln als PNG speichern")
     ap.add_argument("--version", action="version", version=f"kirchenstream {__version__}")
     return ap.parse_args(argv)
@@ -67,7 +70,8 @@ async def run_service(cfg: config.Config, runtime_dir: Path) -> None:
     resolver = Resolver(cfg.stream)
     app: App
     cec = CecController(cfg.cec, lambda kind, data: app.on_cec_event(kind, data))
-    app = App(cfg, player, cec, resolver, screens)
+    schedule = ScheduleFinder(cfg.stream) if cfg.stream.schedule_enabled else None
+    app = App(cfg, player, cec, resolver, screens, schedule=schedule)
 
     button = GpioButton(cfg.button, loop, app.press)
     button.start()
@@ -107,11 +111,23 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Tafeln gespeichert in {args.render_screens}")
         return 0
 
+    if args.test_schedule:
+        import time as _time
+        start = asyncio.run(ScheduleFinder(cfg.stream).next_start())
+        if start is None:
+            print("Keine angekündigte Übertragung gefunden")
+        else:
+            print(f"Nächste Übertragung {describe_start(start, _time.time())}")
+        return 0
+
     if args.test_resolve:
         result = asyncio.run(Resolver(cfg.stream).resolve())
         print(f"Status: {result.status.value}")
         if result.detail:
             print(f"Detail: {result.detail}")
+        if result.next_start:
+            import time as _time
+            print(f"Beginn: {describe_start(result.next_start, _time.time())}")
         if result.target:
             print(f"Titel:  {result.target.title}")
             print(f"Live:   {result.target.live}")
