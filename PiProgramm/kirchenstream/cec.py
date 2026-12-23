@@ -389,11 +389,20 @@ class CecController:
         def is_reply(m: CecMessage) -> bool:
             return m.opcode == "REPORT_POWER_STATUS" and m.initiator == TV
 
-        out, msg = await self._send_and_wait(is_reply, 2.0, "-t", str(TV), "--give-device-power-status",
-                                             done_in_output=lambda text: parse_power(text) is not None)
-        state = parse_power(out)
-        if state is None and msg is not None:
-            state = parse_power("pwr-state: " + msg.params.get("pwr-state", ""))
+        state = None
+        for attempt in range(2):
+            # Ein zweiter Versuch, falls der Fernseher gerade beschäftigt ist (z. B. kurz
+            # nach dem Hochfahren). Sonst würde "an" fälschlich als "aus" gewertet.
+            if attempt:
+                await asyncio.sleep(1)
+            out, msg = await self._send_and_wait(
+                is_reply, 2.0, "-t", str(TV), "--give-device-power-status",
+                done_in_output=lambda text: parse_power(text) is not None)
+            state = parse_power(out)
+            if state is None and msg is not None:
+                state = parse_power("pwr-state: " + msg.params.get("pwr-state", ""))
+            if state is not None or quiet:
+                break
         log.log(logging.DEBUG if quiet else logging.INFO, "Fernseher-Zustand: %s", state or "unbekannt")
         return state
 
