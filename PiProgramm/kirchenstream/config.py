@@ -47,7 +47,7 @@ DYNAMIC_KINDS = ("not_live_next", "waiting", "waiting_soon")
 
 # tv_source: meldet den Fernseher selbst (0.0.0.0) als aktive Quelle – manche
 # Fernseher springen nur so zurück zum Tuner (Ergebnis der Abnahme).
-RELEASE_MODES = ("standby", "inactive_source", "tv_source", "none")
+RELEASE_MODES = ("standby", "inactive_source", "tv_source", "stream_path", "routing_change", "none")
 PLAYER_BACKENDS = ("vlc", "mpv")
 
 

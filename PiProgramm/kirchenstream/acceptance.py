@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import logging
 import os
 import re
 import shutil
@@ -328,7 +329,7 @@ class Abnahme:
 
         # B1 Standby
         print()
-        print("  B1  Schalten Sie den Metz mit seiner Fernbedienung in den Standby (nicht ganz aus).")
+        print("  B1  Schalten Sie den Fernseher mit seiner Fernbedienung in den Standby (nicht ganz aus).")
         await self.pause("Wenn er aus ist:")
         await asyncio.sleep(3)
         power = await cec.tv_power()
@@ -398,7 +399,7 @@ class Abnahme:
 
         # B5 Umschalten auf Sat erkennen
         print()
-        print("  B5  Schalten Sie jetzt mit der Metz-Fernbedienung auf das normale Fernsehprogramm (Sat).")
+        print("  B5  Schalten Sie jetzt mit der Fernbedienung auf das normale Fernsehprogramm (Sat/TV).")
         self._arm()
         await self.pause("Wenn das Fernsehprogramm zu sehen ist:")
         event = await self._wait_event(("source_lost",), 10)
@@ -447,7 +448,7 @@ class Abnahme:
         print("  B9  Der Pi schaltet den Fernseher wieder ein …")
         await cec.power_on_and_select()
         await asyncio.sleep(3)
-        print("      Schalten Sie ihn jetzt mit der Metz-Fernbedienung in den Standby.")
+        print("      Schalten Sie ihn jetzt mit der Fernbedienung in den Standby.")
         self._arm()
         await self.pause("Wenn er aus ist:")
         event = await self._wait_event(("tv_standby",), 15)
@@ -474,12 +475,23 @@ class Abnahme:
             await cec.assert_active_source()
             await asyncio.sleep(3)
             return
-        print("      Versuch 2: Der Pi meldet den Fernseher selbst als Quelle …")
-        await cec.send_tv_source()
-        await asyncio.sleep(5)
-        if await self.yes_no("Ist der Fernseher jetzt zum Fernsehprogramm zurückgesprungen?"):
-            self.record("B7 Zurückspringen zum Fernsehprogramm", "OK", "mit \"tv_source\"")
-            self.changes[("cec", "release_if_tv_was_on")] = '"tv_source"'
+        attempts = [
+            ("tv_source", "Der Pi meldet den Fernseher selbst als Quelle", cec.send_tv_source),
+            ("stream_path", "Der Pi bittet den Fernseher, auf sein Programm zu schalten",
+             cec.send_stream_path_tv),
+            ("routing_change", "Der Pi meldet eine Umschaltung zurück zum Fernseher", cec.send_routing_to_tv),
+        ]
+        worked = None
+        for number, (mode, text, send) in enumerate(attempts, start=2):
+            print(f"      Versuch {number}: {text} …")
+            await send()
+            await asyncio.sleep(5)
+            if await self.yes_no("Ist der Fernseher jetzt zum Fernsehprogramm zurückgesprungen?"):
+                worked = mode
+                break
+        if worked:
+            self.record("B7 Zurückspringen zum Fernsehprogramm", "OK", f"mit \"{worked}\"")
+            self.changes[("cec", "release_if_tv_was_on")] = f'"{worked}"'
         else:
             print("      Der Fernseher springt nicht von selbst zurück. Was soll am Ende passieren,")
             print("      wenn er vorher schon an war?  s = ausschalten,  a = anlassen (Pi-Eingang bleibt)")
@@ -563,8 +575,11 @@ class Abnahme:
         return path
 
     async def run(self) -> int:
+        # Nur Warnungen ins Terminal; die CEC-Meldungen stehen vollständig im Bericht.
+        logging.getLogger().setLevel(logging.WARNING)
+        logging.getLogger("vlc").setLevel(logging.ERROR)
         print(_color("1", f"Kirchenstream – Abnahme (Version {__version__})"))
-        print("Für die Tests am Fernseher brauchen Sie die Metz-Fernbedienung.")
+        print("Für die Tests brauchen Sie die Fernbedienung des Fernsehers.")
         print("Abbrechen jederzeit mit Strg+C – der Dienst wird danach wieder gestartet.")
         try:
             await self.automatic_checks()

@@ -66,6 +66,11 @@ class VlcPlayer:
         # Der Hilfsprozess läuft mit einem anderen Python, braucht aber unser Paket.
         package_root = str(Path(__file__).resolve().parent.parent)
         env["PYTHONPATH"] = os.pathsep.join(p for p in (package_root, env.get("PYTHONPATH")) if p)
+        if not env.get("XDG_RUNTIME_DIR"):
+            # VLC beschwert sich sonst (z. B. beim Start mit sudo); eigenes Verzeichnis 0700
+            runtime = Path(f"/tmp/kirchenstream-vlc-{os.getuid()}")
+            runtime.mkdir(mode=0o700, exist_ok=True)
+            env["XDG_RUNTIME_DIR"] = str(runtime)
         log.info("Starte VLC")
         try:
             self._proc = await asyncio.create_subprocess_exec(

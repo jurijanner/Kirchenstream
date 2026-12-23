@@ -42,6 +42,8 @@ allow_vod = false
 #   "standby"          Fernseher ausschalten
 #   "inactive_source"  nur den Eingang freigeben (Fernseher springt meist zurück)
 #   "tv_source"        Fernseher als aktive Quelle melden (zurück zum Tuner)
+#   "stream_path"      Fernseher bitten, auf sein eigenes Programm zu schalten
+#   "routing_change"   Umschaltung zurück zum Fernseher melden
 #   "none"             nichts tun
 # Die Abnahme (sudo kirchenstream --abnahme) ermittelt, was beim Fernseher klappt.
 # release_if_tv_was_off = "standby"

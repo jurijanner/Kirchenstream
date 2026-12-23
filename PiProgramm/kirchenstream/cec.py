@@ -476,6 +476,10 @@ class CecController:
             await self.send_inactive_source()
         elif mode == "tv_source" and was_active:
             await self.send_tv_source()
+        elif mode == "stream_path" and was_active:
+            await self.send_stream_path_tv()
+        elif mode == "routing_change" and was_active:
+            await self.send_routing_to_tv()
 
     async def send_inactive_source(self) -> None:
         """"Der Pi zeigt nichts mehr" – der Fernseher sucht sich selbst eine Quelle."""
@@ -485,6 +489,16 @@ class CecController:
     async def send_tv_source(self) -> None:
         """Meldet den Fernseher (Adresse 0.0.0.0) als aktive Quelle: zurück zum Tuner."""
         await self._run("-t", str(BROADCAST), "--active-source", "phys-addr=0.0.0.0")
+
+    async def send_stream_path_tv(self) -> None:
+        """Bittet darum, den Pfad zum Fernseher selbst (0.0.0.0) zu schalten."""
+        await self._run("-t", str(BROADCAST), "--set-stream-path", "phys-addr=0.0.0.0")
+
+    async def send_routing_to_tv(self) -> None:
+        """Meldet eine Umschaltung vom Pi-Eingang zum Fernseher (0.0.0.0)."""
+        own = self._our_pa() or "1.0.0.0"
+        await self._run("-t", str(BROADCAST), "--routing-change",
+                        f"orig-phys-addr={own},new-phys-addr=0.0.0.0")
 
     async def send_standby(self) -> None:
         await self._run("-t", str(TV), "--standby")

@@ -261,6 +261,8 @@ class App:
 
         # Keine Übertragung: Ist eine angekündigt?
         next_start = result.next_start
+        if next_start is not None and schedule_task is not None and not schedule_task.done():
+            schedule_task.cancel()  # /live kennt den Termin schon, Liste nicht nötig
         if next_start is None and schedule_task is not None:
             outcome, value = await self._wait(session, schedule_task)
             if outcome is Outcome.ABORTED:
