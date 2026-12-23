@@ -14,6 +14,7 @@ Zwei Teile:
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import logging
 import re
@@ -205,8 +206,11 @@ class CecController:
         while True:
             cmd = [*self._stdbuf, self.cfg.cec_ctl, "-d", self.cfg.device, "--monitor"]
             try:
+                # stdin als offene Leitung: Manche cec-ctl-Versionen beenden den
+                # Monitor, sobald die Eingabe zu Ende ist (unter systemd /dev/null).
                 proc = await asyncio.create_subprocess_exec(
-                    *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+                    *cmd, stdin=asyncio.subprocess.PIPE,
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
                 )
             except OSError as exc:
                 log.error("CEC-Monitor nicht startbar: %s", exc)
@@ -214,6 +218,7 @@ class CecController:
                 continue
             parser = MonitorParser()
             started = time.monotonic()
+            recent: collections.deque[str] = collections.deque(maxlen=6)
             try:
                 assert proc.stdout is not None
                 while True:
@@ -224,7 +229,9 @@ class CecController:
                     else:
                         if not raw:
                             break
-                        items = parser.feed(raw.decode(errors="replace").rstrip("\n"))
+                        text = raw.decode(errors="replace").rstrip("\n")
+                        recent.append(text)
+                        items = parser.feed(text)
                     for item in items:
                         self._handle(item)
             finally:
@@ -233,7 +240,8 @@ class CecController:
                     await proc.wait()
             if time.monotonic() - started > 60:
                 backoff = 1.0
-            log.warning("CEC-Monitor beendet (Exit-Code %s), Neustart in %.0f s", proc.returncode, backoff)
+            log.warning("CEC-Monitor beendet (Exit-Code %s), Neustart in %.0f s. Letzte Ausgabe: %s",
+                        proc.returncode, backoff, " | ".join(recent) or "(keine)")
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 30)
 
