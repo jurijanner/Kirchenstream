@@ -40,6 +40,9 @@ class VlcPlayer:
         self._playing = False
         self._last_ms = -1
         self._last_progress = 0.0
+        # Nach einem abgebrochenen Stream wird VLC neu gestartet: libvlc kann beim
+        # Stoppen eines hängenden Netzwerk-Streams lange blockieren.
+        self._needs_restart = False
 
     # ------------------------------------------------------------------ Start/Stop
 
@@ -84,7 +87,7 @@ class VlcPlayer:
             await self.stop()
             raise PlayerError(f"VLC startet nicht: {exc}") from exc
 
-    async def stop(self) -> None:
+    async def stop(self, timeout: float = 5.0) -> None:
         self._stopping = True
         self._stream_id = None
         proc = self._proc
@@ -92,7 +95,7 @@ class VlcPlayer:
             with contextlib.suppress(Exception):
                 await self._send({"cmd": "quit"})
             try:
-                await asyncio.wait_for(proc.wait(), timeout=5)
+                await asyncio.wait_for(proc.wait(), timeout=timeout)
             except asyncio.TimeoutError:
                 log.warning("VLC reagiert nicht, wird beendet")
                 proc.kill()
@@ -137,14 +140,31 @@ class VlcPlayer:
                              "url": url, "audio_url": audio_url})
         return self._media_id
 
+    async def _restart(self, reason: str) -> None:
+        log.info("Starte VLC neu (%s)", reason)
+        await self.stop(timeout=2.0)
+        await self.start()
+
+    async def _prepare(self) -> None:
+        if self._needs_restart or not self.running:
+            await self._restart("nach Abbruch der Wiedergabe" if self._needs_restart else "nicht aktiv")
+        self._needs_restart = False
+
     async def show_screen(self, screen: Screen) -> None:
         self._stream_id = None
         self._playing = False
-        if screen.path is None:
-            log.warning("Tafel %s ohne Bild – zeige schwarzes Bild", screen.kind)
-            await self._request({"cmd": "stop"})
-            return
-        await self._load("image", str(screen.path))
+        await self._prepare()
+        try:
+            if screen.path is None:
+                log.warning("Tafel %s ohne Bild – zeige schwarzes Bild", screen.kind)
+                await self._request({"cmd": "stop"})
+            else:
+                await self._load("image", str(screen.path))
+        except PlayerError as exc:
+            # VLC hängt: neu starten und einmal wiederholen
+            await self._restart(str(exc))
+            if screen.path is not None:
+                await self._load("image", str(screen.path))
 
     async def play(self, target: PlayTarget) -> None:
         loop = asyncio.get_running_loop()
@@ -153,6 +173,7 @@ class VlcPlayer:
         self._last_ms = -1
         self._loaded_at = self._last_progress = time.monotonic()
         log.info("Starte Wiedergabe: %s", target.title or target.url[:80])
+        await self._prepare()
         self._stream_id = self._media_id + 1  # Ereignisse schon während des Ladens zuordnen
         self._stream_id = await self._load("stream", target.url, target.audio_url)
 
@@ -162,6 +183,8 @@ class VlcPlayer:
         return await asyncio.shield(self._ended)
 
     def _finish(self, reason: str) -> None:
+        if self._stream_id is not None and reason != "stopped":
+            self._needs_restart = True
         self._stream_id = None
         self._playing = False
         if self._ended is not None and not self._ended.done():
@@ -246,6 +269,6 @@ class VlcPlayer:
                 await self._abort_stream("stall")
 
     async def _abort_stream(self, reason: str) -> None:
+        # Kein "stop" an VLC schicken: Das kann bei hängendem Netzwerk blockieren.
+        # Die nächste Tafel oder Wiedergabe startet VLC ohnehin neu.
         self._finish(reason)
-        with contextlib.suppress(Exception):
-            await self._request({"cmd": "stop"})

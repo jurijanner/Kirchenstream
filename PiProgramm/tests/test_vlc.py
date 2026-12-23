@@ -92,3 +92,18 @@ def test_missing_python_vlc_fails_cleanly(monkeypatch, tmp_path):
         assert not p.running
 
     asyncio.run(scenario())
+
+
+def test_hanging_vlc_is_restarted_for_next_screen(player, tmp_path):
+    """Netz weg: Stream hängt, VLC blockiert beim Stoppen. Die Tafel muss trotzdem kommen."""
+    async def scenario():
+        await player.start()
+        first_pid = player._proc.pid
+        await player.play(PlayTarget("https://x/hang.m3u8", "Test", True))
+        assert await asyncio.wait_for(player.wait_ended(), 5) == "stall"
+        await asyncio.wait_for(
+            player.show_screen(Screen("reconnect", "x", "", tmp_path / "r.png")), 15)
+        assert player.running and player._proc.pid != first_pid
+        await asyncio.wait_for(player.stop(), 10)
+
+    asyncio.run(scenario())

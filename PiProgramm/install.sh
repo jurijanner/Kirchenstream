@@ -135,7 +135,8 @@ step "Kernel-Kommandozeile ($BOOT_CMDLINE)"
 # Keine blinkende Schreibmarke, kein Logo, wenig Meldungen auf dem Bildschirm
 cp -n "$BOOT_CMDLINE" "$BOOT_CMDLINE.vor-kirchenstream" 2>/dev/null || true
 CMDLINE=$(head -n1 "$BOOT_CMDLINE")
-NEW_CMDLINE="$CMDLINE"
+# Startmeldungen auf die unsichtbare Konsole 3 statt auf den Bildschirm
+NEW_CMDLINE=$(sed -E 's/(^| )console=tty1( |$)/\1console=tty3\2/' <<<"$CMDLINE")
 for token in consoleblank=0 vt.global_cursor_default=0 logo.nologo loglevel=3 quiet; do
     key="${token%%=*}"
     if ! grep -qE "(^| )${key}(=| |$)" <<<"$NEW_CMDLINE"; then

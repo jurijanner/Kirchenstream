@@ -77,7 +77,7 @@ class MediaPlayer:
             if "fail" in url:
                 self.em.fire(EventType.MediaPlayerEncounteredError)
                 return
-            self.started = None if "stall" in url else time.monotonic()
+            self.started = None if ("stall" in url or "hang" in url) else time.monotonic()
             self.em.fire(EventType.MediaPlayerPlaying)
             if "eof" in url:
                 time.sleep(0.3)
@@ -89,6 +89,8 @@ class MediaPlayer:
     def stop(self):
         self.generation += 1
         self.started = None
+        if self.media is not None and "hang" in self.media.url:
+            time.sleep(60)  # libvlc blockiert beim Stoppen eines hängenden Streams
 
     def get_time(self):
         return int((time.monotonic() - self.started) * 1000) if self.started else 0
