@@ -317,9 +317,9 @@ def test_describe_start():
     now = datetime(2026, 12, 23, 14, 0).timestamp()
     assert describe_start(datetime(2026, 12, 23, 17, 0).timestamp(), now) == "heute um 17:00 Uhr"
     assert describe_start(datetime(2026, 12, 24, 10, 0).timestamp(), now) == \
-        "morgen, Donnerstag, den 24.12., um 10:00 Uhr"
+        "morgen, Donnerstag, den 24.12. um 10:00 Uhr"
     assert describe_start(datetime(2026, 12, 26, 10, 0).timestamp(), now) == \
-        "am Samstag, den 26.12., um 10:00 Uhr"
+        "am Samstag, den 26.12. um 10:00 Uhr"
 
 
 def test_streams_url():
@@ -375,3 +375,41 @@ def test_dynamic_screen_renders(tmp_path):
     screen = screens.custom("waiting", 1, uhrzeit="17:00", minuten="12")
     assert screen.path is not None and screen.path.exists()
     assert "17:00" in screen.title and "12" in screen.subtitle
+
+
+def test_date_from_title():
+    from kirchenstream.schedule import date_from_title
+    from datetime import date
+    assert date_from_title("Gottesdienst am 24. Dezember 2026 - St. Nikolai") == date(2026, 12, 24)
+    assert date_from_title("Christmette am 24. Dezember 2026") == date(2026, 12, 24)
+    assert date_from_title("Andacht 3.1.27") == date(2027, 1, 3)
+    assert date_from_title("Gottesdienst") is None
+
+
+def test_schedule_finder_picks_earliest_from_descending_list(tmp_path):
+    """Echte Kanal-Liste: angekündigte Übertragungen, späteste zuerst, ohne Startzeit."""
+    now = datetime(2026, 12, 23, 15, 0).timestamp()
+    starts = {
+        "a": datetime(2027, 1, 6, 10, 0).timestamp(),
+        "b": datetime(2026, 12, 31, 17, 0).timestamp(),
+        "c": datetime(2026, 12, 26, 10, 0).timestamp(),
+        "d": datetime(2026, 12, 25, 10, 0).timestamp(),
+        "e": datetime(2026, 12, 24, 22, 0).timestamp(),
+        "f": datetime(2026, 12, 24, 17, 0).timestamp(),
+    }
+    titles = {"a": "Gottesdienst am 06. Januar 2027", "b": "Gottesdienst am 31. Dezember 2026",
+              "c": "Gottesdienst am 26. Dezember 2026", "d": "Gottesdienst am 25. Dezember 2026",
+              "e": "Christmette am 24. Dezember 2026", "f": "Gottesdienst am 24. Dezember 2026"}
+    entries = [{"id": k, "title": titles[k], "live_status": "is_upcoming"} for k in starts]
+    entries.append({"id": "old", "title": "Gottesdienst am 20. Dezember 2026", "live_status": "was_live",
+                    "duration": 4321})
+    script = _fake_ytdlp(tmp_path, f"""
+        starts = {json.dumps(starts)}
+        if "--flat-playlist" in sys.argv:
+            print(json.dumps({{"entries": {json.dumps(entries)}}}))
+        else:
+            vid = sys.argv[-1].split("v=")[1]
+            print(json.dumps({{"live_status": "is_upcoming", "release_timestamp": starts[vid]}}))
+    """)
+    finder = ScheduleFinder(config.StreamConfig(ytdlp=script), clock=lambda: now)
+    assert asyncio.run(finder.next_start()) == starts["f"]

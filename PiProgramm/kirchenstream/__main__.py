@@ -113,11 +113,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.test_schedule:
         import time as _time
+        # Wie im Betrieb: zuerst meldet oft schon die /live-Seite die nächste Übertragung
+        live = asyncio.run(Resolver(cfg.stream).resolve())
+        if live.next_start:
+            print(f"Laut Live-Seite: nächste Übertragung {describe_start(live.next_start, _time.time())}")
         start = asyncio.run(ScheduleFinder(cfg.stream).next_start())
         if start is None:
             print("Keine angekündigte Übertragung gefunden")
         else:
-            print(f"Nächste Übertragung {describe_start(start, _time.time())}")
+            print(f"Laut Streams-Liste: nächste Übertragung {describe_start(start, _time.time())}")
         return 0
 
     if args.test_resolve:

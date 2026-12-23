@@ -78,7 +78,7 @@ kirchenstream --render-screens ~/tafeln   # Hinweistafeln als PNG speichern
 |---|---|
 | Taste, Stream läuft | TV an, Pi als Quelle, „Bitte warten …“, dann Gottesdienst |
 | Taste, kein Stream | Tafel „Aktuell läuft keine Übertragung“ (30 s), danach TV aus |
-| … und eine Übertragung ist angekündigt | zusätzlich „Nächste Übertragung: am Samstag, den 26.12., um 10:00 Uhr“ |
+| … und eine Übertragung ist angekündigt | zusätzlich „Nächste Übertragung: am Samstag, den 26.12. um 10:00 Uhr“ |
 | … und sie beginnt in höchstens 30 Minuten | TV bleibt an, „Die Übertragung beginnt um … Uhr – noch etwa … Minuten“, der Gottesdienst startet von selbst |
 | Taste während der Wiedergabe | Wiedergabe beenden, TV aus |
 | Taste, aber TV zeigt gerade etwas anderes oder ist aus | zurück zum Gottesdienst (statt beenden) |

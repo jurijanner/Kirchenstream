@@ -35,7 +35,7 @@ DEFAULT_TEXTS: dict[str, list[str]] = {
     "ended": ["Die Übertragung ist beendet.", ""],
     "reconnect": ["Verbindung unterbrochen …", "Bitte warten, die Übertragung wird fortgesetzt."],
     # Mit Platzhaltern, werden bei Bedarf gezeichnet:
-    #   {wann} z. B. "am Samstag, den 26.12., um 10:00 Uhr", {uhrzeit} "10:00", {minuten} "12"
+    #   {wann} z. B. "am Samstag, den 26.12. um 10:00 Uhr", {uhrzeit} "10:00", {minuten} "12"
     "not_live_next": ["Aktuell läuft keine Übertragung.", "Nächste Übertragung:\n{wann}"],
     "waiting": ["Die Übertragung beginnt um {uhrzeit} Uhr.",
                 "Noch etwa {minuten} Minuten.\nDer Gottesdienst startet von selbst."],

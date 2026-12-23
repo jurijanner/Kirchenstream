@@ -14,8 +14,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from .config import StreamConfig
 from .stream import _kill_group
@@ -36,8 +37,49 @@ def describe_start(ts: float, now: float) -> str:
     if start.date() == today:
         return f"heute um {clock} Uhr"
     if start.date() == today + timedelta(days=1):
-        return f"morgen, {WEEKDAYS[start.weekday()]}, den {start:%d.%m.}, um {clock} Uhr"
-    return f"am {WEEKDAYS[start.weekday()]}, den {start:%d.%m.}, um {clock} Uhr"
+        return f"morgen, {WEEKDAYS[start.weekday()]}, den {start:%d.%m.} um {clock} Uhr"
+    return f"am {WEEKDAYS[start.weekday()]}, den {start:%d.%m.} um {clock} Uhr"
+
+
+MONTHS = {
+    "januar": 1, "februar": 2, "märz": 3, "maerz": 3, "april": 4, "mai": 5, "juni": 6,
+    "juli": 7, "august": 8, "september": 9, "oktober": 10, "november": 11, "dezember": 12,
+}
+_DATE_WORDS = re.compile(r"(\d{1,2})\.\s*(" + "|".join(MONTHS) + r")\s*(\d{4})", re.IGNORECASE)
+_DATE_NUM = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{2,4})")
+
+
+def date_from_title(title: str) -> date | None:
+    """Liest ein Datum aus dem Titel, z. B. "Gottesdienst am 24. Dezember 2026"."""
+    match = _DATE_WORDS.search(title or "")
+    try:
+        if match:
+            return date(int(match.group(3)), MONTHS[match.group(2).lower()], int(match.group(1)))
+        match = _DATE_NUM.search(title or "")
+        if match:
+            year = int(match.group(3))
+            return date(year + 2000 if year < 100 else year, int(match.group(2)), int(match.group(1)))
+    except ValueError:
+        return None
+    return None
+
+
+def lookup_order(entries: list[dict], unknown: list[str], now: float) -> list[str]:
+    """Reihenfolge zum Nachschlagen: zuerst nach Datum im Titel, frühestes zuerst.
+
+    Ohne Datum im Titel: von hinten, denn YouTube listet angekündigte Übertragungen
+    mit der spätesten zuerst (direkt vor den vergangenen).
+    """
+    titles = {str(e.get("id")): str(e.get("title") or "") for e in entries if isinstance(e, dict)}
+    yesterday = datetime.fromtimestamp(now).date() - timedelta(days=1)
+    dated, undated = [], []
+    for index, vid in enumerate(unknown):
+        d = date_from_title(titles.get(vid, ""))
+        if d is None:
+            undated.append((index, vid))
+        elif d >= yesterday:
+            dated.append((d, index, vid))
+    return [vid for _, _, vid in sorted(dated)] + [vid for _, vid in reversed(undated)]
 
 
 def upcoming_from_entries(entries: list[dict], now: float) -> tuple[list[float], list[str]]:
@@ -130,11 +172,13 @@ class ScheduleFinder:
         data = await self._json(["--flat-playlist", "--playlist-items", "1-15", "-J", url])
         if data is None:
             return None  # Fehler nicht zwischenspeichern
-        times, unknown = upcoming_from_entries(data.get("entries") or [], now)
+        entries = data.get("entries") or []
+        times, unknown = upcoming_from_entries(entries, now)
         if not times and unknown:
-            log.info("Keine Startzeiten in der Liste – schlage %d Videos einzeln nach", min(3, len(unknown)))
-            results = await asyncio.gather(*(self._lookup_video(v) for v in unknown[:3]))
-            times = [t for t in results if t is not None]
+            candidates = lookup_order(entries, unknown, now)[:3]
+            log.info("Keine Startzeiten in der Liste – schlage %d Videos einzeln nach", len(candidates))
+            results = await asyncio.gather(*(self._lookup_video(v) for v in candidates))
+            times = [t for t in results if t is not None and t > now - LATE_START_SECONDS]
         result = min(times) if times else None
         if result is None:
             log.info("Keine angekündigte Übertragung gefunden")
