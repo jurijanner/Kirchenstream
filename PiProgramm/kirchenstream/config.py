@@ -121,10 +121,10 @@ class CecConfig:
     # Tastendruck während der Wiedergabe: erst prüfen, ob der Fernseher den Pi
     # überhaupt noch zeigt. Wenn nicht, wird zurückgeschaltet statt beendet.
     smart_press: bool = True
-    # Zusätzlich beim Fernseher nachfragen, welche Quelle er zeigt. Aus, weil manche
-    # Fernseher (z. B. Panasonic) dann "TV" antworten, obwohl sie den Pi zeigen –
-    # der Druck würde dann nicht mehr ausschalten.
-    smart_press_query: bool = False
+    # Zusätzlich beim Fernseher nachfragen, welche Quelle er zeigt. Zeigt er etwas
+    # anderes (z. B. weil das Umschalten beim Einschalten nicht geklappt hat), holt
+    # der Tastendruck den Gottesdienst zurück, statt auszuschalten.
+    smart_press_query: bool = True
     # Fällt die HDMI-Adresse so lange weg (Fernseher ausgeschaltet, ohne CEC-Meldung),
     # endet die Wiedergabe (Sekunden).
     hpd_lost_delay: float = 5.0

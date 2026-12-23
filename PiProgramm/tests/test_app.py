@@ -55,7 +55,7 @@ def test_live_plays_and_second_press_stops(tmp_path):
         cec.power = "on"  # TV ist inzwischen an und zeigt den Pi
         app.press()
         await app.session_task
-        assert "query" not in cec.calls  # Standard: Druck beendet ohne Nachfrage
+        assert "query" in cec.calls  # niemand meldet eine andere Quelle → beenden
         assert cec.calls[-1] == "release:off"  # vorher aus → Standby
         assert app.state is State.IDLE
 
