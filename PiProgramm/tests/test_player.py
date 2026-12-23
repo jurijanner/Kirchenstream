@@ -24,7 +24,7 @@ def make_player(tmp_path, **kw):
 def test_command_line_contains_hardware_options(tmp_path):
     player = MpvPlayer(PlayerConfig(), StreamConfig(), tmp_path)
     cmd = player.command_line()
-    assert "--hwdec=v4l2m2m-copy" in cmd
+    assert "--hwdec=no" in cmd and "--vd-lavc-skiploopfilter=nonref" in cmd
     assert "--gpu-context=drm" in cmd
     assert any(a.startswith("--ytdl-format=") and "fps<=30" in a for a in cmd)
     assert "--audio-device=alsa/sysdefault:CARD=vc4hdmi" in cmd

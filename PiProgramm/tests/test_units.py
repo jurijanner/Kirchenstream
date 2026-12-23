@@ -26,6 +26,7 @@ def test_example_config_is_valid():
     path = os.path.join(os.path.dirname(__file__), "..", "config", "config.example.toml")
     cfg = config.load(path)
     assert cfg.cec.release_if_tv_was_off == "standby"
+    assert cfg.player.backend == "vlc"
 
 
 def test_override_and_int_to_float(tmp_path):
@@ -41,6 +42,7 @@ def test_override_and_int_to_float(tmp_path):
     "[streams]\nurl = 'x'\n",
     "[cec]\nrelease_if_tv_was_on = 'aus'\n",
     "[button]\nlockout = 'lang'\n",
+    "[player]\nbackend = 'omxplayer'\n",
     "[screens.texts]\nwait = ['nur einer']\n",
 ])
 def test_invalid_config_is_rejected(tmp_path, content):
@@ -81,12 +83,13 @@ def test_ended_stream_is_not_live():
 def test_vod_only_in_test_mode():
     info = {
         "live_status": "was_live", "webpage_url": "https://www.youtube.com/watch?v=abc",
-        "requested_formats": [{"url": "v"}, {"url": "a"}],
+        "requested_formats": [{"url": "v", "vcodec": "avc1"}, {"url": "a", "vcodec": "none"}],
     }
     assert target_from_info(info, False).status is Status.NOT_LIVE
     result = target_from_info(info, True)
     assert result.status is Status.LIVE
-    assert result.target.url == "ytdl://https://www.youtube.com/watch?v=abc"
+    assert result.target.url == "v" and result.target.audio_url == "a"
+    assert result.target.page_url == "https://www.youtube.com/watch?v=abc"
     assert not result.target.live
 
 

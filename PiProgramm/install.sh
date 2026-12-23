@@ -44,7 +44,8 @@ fi
 step "Pakete installieren"
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
-    mpv v4l-utils python3 python3-venv python3-gpiozero python3-lgpio python3-pil \
+    vlc-bin vlc-plugin-base vlc-plugin-video-output mpv \
+    v4l-utils python3 python3-venv python3-gpiozero python3-lgpio python3-pil \
     fonts-dejavu-core curl unzip ca-certificates
 
 # ---------------------------------------------------------------------------
@@ -82,7 +83,7 @@ chmod 755 /usr/local/bin/kirchenstream
 info "Version: $(PYTHONPATH=$APP_DIR/app python3 -m kirchenstream --version)"
 
 # ---------------------------------------------------------------------------
-step "yt-dlp und Deno installieren/aktualisieren"
+step "yt-dlp, python-vlc und Deno installieren/aktualisieren"
 "$APP_DIR/update-tools.sh"
 
 # ---------------------------------------------------------------------------

@@ -19,17 +19,16 @@ allow_vod = false
 # resolve_timeout = 60
 
 [player]
-# Bildausgabe und Hardware-Dekodierung. Ergebnis des Videotests eintragen.
-# vo = "gpu"               # oder "drm"
-# gpu_context = "drm"      # nur bei vo = "gpu"
-# hwdec = "v4l2m2m-copy"
+# Wiedergabe mit "vlc" (Video-Chip, empfohlen) oder "mpv" (nur Prozessor, Rückfallebene)
+# backend = "vlc"
 
-# Tonausgabe über HDMI. Verfügbare Geräte anzeigen: mpv --audio-device=help
-# audio_device = "alsa/sysdefault:CARD=vc4hdmi"
-# volume = 100
+# Tonausgabe (ALSA-Gerät). Verfügbare Geräte anzeigen: aplay -L
+#   HDMI (Fernseher):  "sysdefault:CARD=vc4hdmi"
+#   Klinke (Test):     "sysdefault:CARD=Headphones"
+# audio_device = "sysdefault:CARD=vc4hdmi"
 
-# Weitere mpv-Optionen, z. B. ["--drm-device=/dev/dri/card1"]
-# extra_args = []
+# Puffer für den Stream in Millisekunden (nur VLC)
+# vlc_network_caching = 3000
 
 [button]
 # gpio = 3              # BCM-Nummer (GPIO 3 = Pin 5)

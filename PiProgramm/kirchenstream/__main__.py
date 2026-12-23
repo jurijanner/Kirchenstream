@@ -26,6 +26,7 @@ from .cec import CecController
 from .player import MpvPlayer, default_runtime_dir
 from .screens import Screens
 from .stream import Resolver
+from .vlc_player import VlcPlayer
 
 log = logging.getLogger("kirchenstream")
 
@@ -58,7 +59,11 @@ async def run_service(cfg: config.Config, runtime_dir: Path) -> None:
     screens = Screens(cfg.screens, runtime_dir / "screens")
     await asyncio.to_thread(screens.prepare)
 
-    player = MpvPlayer(cfg.player, cfg.stream, runtime_dir)
+    if cfg.player.backend == "vlc":
+        player = VlcPlayer(cfg.player)
+    else:
+        player = MpvPlayer(cfg.player, cfg.stream, runtime_dir)
+    log.info("Wiedergabe mit %s", cfg.player.backend)
     resolver = Resolver(cfg.stream)
     app: App
     cec = CecController(cfg.cec, lambda kind, data: app.on_cec_event(kind, data))

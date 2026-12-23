@@ -71,6 +71,8 @@ class MpvPlayer:
             "--image-display-duration=inf",
             f"--vo={c.vo}",
             f"--hwdec={c.hwdec}",
+            "--sid=no",
+            "--msg-level=ffmpeg/video=error",
             "--audio-fallback-to-null=yes",
             f"--volume={c.volume}",
             "--cache=yes",
@@ -82,8 +84,12 @@ class MpvPlayer:
         ]
         if c.vo == "gpu" and c.gpu_context:
             args.append(f"--gpu-context={c.gpu_context}")
+        if c.hwdec == "no":
+            # Software-Dekodierung entlasten (im Test kaum sichtbar, deutlich flüssiger)
+            args += ["--vd-lavc-fast", "--vd-lavc-skiploopfilter=nonref"]
         if c.audio_device and c.audio_device != "auto":
-            args.append(f"--audio-device={c.audio_device}")
+            device = c.audio_device if c.audio_device.startswith("alsa") else f"alsa/{c.audio_device}"
+            args.append(f"--audio-device={device}")
         args.extend(c.extra_args)
         return args
 
@@ -208,7 +214,9 @@ class MpvPlayer:
         self._await_redirect = False
         self._loaded_at = time.monotonic()
         log.info("Starte Wiedergabe: %s", target.title or target.url[:80])
-        data = await self._request({"name": "loadfile", "url": target.url, "flags": "replace"})
+        # Getrennte Tonspur: mpv löst die Seite selbst über yt-dlp auf.
+        url = f"ytdl://{target.page_url}" if target.audio_url and target.page_url else target.url
+        data = await self._request({"name": "loadfile", "url": url, "flags": "replace"})
         self._stream_entry = (data or {}).get("playlist_entry_id")
         if self._stream_entry is None:
             # Ältere mpv-Versionen liefern keine Eintrags-ID: nächsten Dateistart übernehmen.

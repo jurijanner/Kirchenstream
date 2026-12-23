@@ -37,6 +37,7 @@ DEFAULT_TEXTS: dict[str, list[str]] = {
 }
 
 RELEASE_MODES = ("standby", "inactive_source", "none")
+PLAYER_BACKENDS = ("vlc", "mpv")
 
 
 class ConfigError(ValueError):
@@ -60,19 +61,32 @@ class StreamConfig:
 
 @dataclass
 class PlayerConfig:
+    # "vlc": Hardware-Dekodierung ohne Umweg über die CPU (empfohlen, ca. 25 % CPU).
+    # "mpv": Software-Dekodierung als Rückfallebene (ca. 200 % CPU bei 1080p).
+    backend: str = "vlc"
+    # ALSA-Tonausgang. HDMI: "sysdefault:CARD=vc4hdmi", Klinke: "sysdefault:CARD=Headphones".
+    # Verfügbare Geräte anzeigen: aplay -L
+    audio_device: str = "sysdefault:CARD=vc4hdmi"
+    # Bis wann das Bild spätestens laufen muss (Sekunden).
+    start_timeout: float = 40.0
+    # So lange darf die Wiedergabe hängen, bevor neu verbunden wird (Sekunden).
+    stall_timeout: float = 45.0
+
+    # --- nur VLC ---
+    # Python mit dem Paket python-vlc (liegt in der Umgebung von yt-dlp).
+    vlc_python: str = "/opt/kirchenstream/venv/bin/python"
+    # Puffer für Netzwerk-Streams in Millisekunden.
+    vlc_network_caching: int = 3000
+    vlc_args: list[str] = field(default_factory=list)
+
+    # --- nur mpv ---
     mpv: str = "mpv"
     vo: str = "gpu"
     gpu_context: str = "drm"
-    hwdec: str = "v4l2m2m-copy"
-    # "auto" = ALSA-Standardgerät. Beim Pi 3 ist das oft die Klinkenbuchse,
-    # deshalb wird HDMI ausdrücklich gewählt.
-    audio_device: str = "alsa/sysdefault:CARD=vc4hdmi"
+    # Auf dem Pi 3 ist Software-Dekodierung schneller als "v4l2m2m-copy".
+    hwdec: str = "no"
     volume: int = 100
     cache_mb: int = 50
-    # Bis wann das Bild spätestens laufen muss (Sekunden).
-    start_timeout: float = 40.0
-    # So lange darf die Wiedergabe beim Puffern hängen, bevor neu verbunden wird.
-    stall_timeout: float = 45.0
     extra_args: list[str] = field(default_factory=list)
 
 
@@ -180,6 +194,8 @@ def _coerce(section: str, name: str, value: Any, default: Any) -> Any:
 
 
 def _validate(cfg: Config) -> None:
+    if cfg.player.backend not in PLAYER_BACKENDS:
+        raise ConfigError(f"[player] backend: erlaubt sind {', '.join(PLAYER_BACKENDS)}, nicht {cfg.player.backend!r}")
     for name in ("release_if_tv_was_on", "release_if_tv_was_off"):
         value = getattr(cfg.cec, name)
         if value not in RELEASE_MODES:

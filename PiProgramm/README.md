@@ -20,8 +20,9 @@ sudo reboot
 ```
 
 Das Installationsskript
-- installiert mpv, cec-ctl (v4l-utils), gpiozero, Pillow, Schriften,
-- installiert yt-dlp in `/opt/kirchenstream/venv` und Deno nach `/usr/local/bin`,
+- installiert VLC (Raspberry-Pi-Version mit Hardware-Dekodierung), mpv (Rückfallebene),
+  cec-ctl (v4l-utils), gpiozero, Pillow, Schriften,
+- installiert yt-dlp und python-vlc in `/opt/kirchenstream/venv` und Deno nach `/usr/local/bin`,
 - kopiert das Programm nach `/opt/kirchenstream/app`,
 - legt `/etc/kirchenstream/config.toml` an (eine vorhandene bleibt unverändert),
 - trägt in `/boot/firmware/config.txt` u. a. `hdmi_ignore_cec_init=1` ein
@@ -46,6 +47,9 @@ Ein Monitor ohne HDMI-CEC reicht: Das Programm überspringt dann die Fernseherst
    [stream]
    url = "https://www.youtube.com/watch?v=..."   # ein alter Gottesdienst
    allow_vod = true
+
+   [player]
+   audio_device = "sysdefault:CARD=Headphones"   # nur falls der Monitor keinen Ton hat
    ```
    Danach: `sudo systemctl restart livestream-button`
 2. Taster drücken – oder per SSH einen Druck auslösen:
@@ -57,7 +61,7 @@ Ein Monitor ohne HDMI-CEC reicht: Das Programm überspringt dann die Fernseherst
    journalctl -u livestream-button -f
    ```
 4. **Nach dem Test** wieder auf den Kanal umstellen (`url = ".../@StNikolaiLivestream/live"`,
-   `allow_vod = false`) und den Dienst neu starten.
+   `allow_vod = false`, `audio_device` entfernen) und den Dienst neu starten.
 
 Weitere Hilfen:
 
@@ -91,7 +95,7 @@ journalctl -u livestream-button -n 100      # letzte Meldungen
 journalctl -u kirchenstream-update -n 30    # letzte Aktualisierung von yt-dlp/Deno
 sudo /opt/kirchenstream/update-tools.sh     # yt-dlp/Deno sofort aktualisieren
 cec-ctl -d /dev/cec0                        # CEC-Status, physische Adresse
-mpv --audio-device=help                     # verfügbare Tonausgänge
+aplay -L | grep CARD                        # verfügbare Tonausgänge
 ```
 
 ## Aufbau
@@ -104,7 +108,9 @@ PiProgramm/
     button.py     Taster an GPIO 3 (gpiozero)
     cec.py        Fernsehersteuerung über cec-ctl, Mithören von Umschaltungen
     stream.py     Live-Abfrage über yt-dlp
-    player.py     mpv-Steuerung über JSON-IPC
+    vlc_player.py Wiedergabe mit VLC (steuert vlc_worker.py als eigenen Prozess)
+    vlc_worker.py VLC-Hilfsprozess (libvlc, Hardware-Dekodierung, DRM-Ausgabe)
+    player.py     mpv-Steuerung über JSON-IPC (Rückfallebene)
     screens.py    Hinweistafeln (Pillow)
     config.py     Standardwerte und Laden der TOML-Konfiguration
   config/config.example.toml
@@ -119,3 +125,13 @@ Tests auf einem beliebigen Linux-Rechner (Python ≥ 3.11, pytest):
 ```bash
 cd PiProgramm && python3 -m pytest tests
 ```
+
+## Warum VLC?
+
+Gemessen auf dem Pi 3 B+ mit einem 1080p30-Ausschnitt (2 Minuten, viel Bewegung):
+
+| Wiedergabe | ausgelassene Bilder | CPU |
+|---|---|---|
+| mpv, Video-Chip mit Kopieren (`v4l2m2m-copy`) | ca. 2/3 | 93 % |
+| mpv, nur Prozessor, Filter vereinfacht | 61 von 3600 | ca. 210 % |
+| **VLC (Raspberry-Pi-Build, Video-Chip direkt)** | **flüssig** | **ca. 23 %** |

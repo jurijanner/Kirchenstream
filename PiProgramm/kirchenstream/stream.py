@@ -29,11 +29,13 @@ class Status(enum.Enum):
 
 @dataclass(frozen=True)
 class PlayTarget:
-    """Was mpv abspielen soll."""
+    """Was abgespielt werden soll."""
 
-    url: str      # direkte Medien-Adresse (HLS) oder "ytdl://<Seite>"
+    url: str                     # direkte Medien-Adresse (beim Livestream: HLS)
     title: str
     live: bool
+    audio_url: str | None = None  # getrennte Tonspur (nur bei normalen Videos)
+    page_url: str | None = None   # YouTube-Seite (für mpv bei getrennter Tonspur)
 
 
 @dataclass(frozen=True)
@@ -92,17 +94,21 @@ def target_from_info(info: dict, allow_vod: bool) -> ResolveResult:
         if not playable_vod:
             return ResolveResult(Status.NOT_LIVE, detail=f"live_status={live_status}")
 
-    if info.get("requested_formats") and len(info["requested_formats"]) > 1:
-        # Bild und Ton getrennt (nur bei normalen Videos): mpv löst selbst über yt-dlp auf.
-        page = info.get("webpage_url") or info.get("original_url")
-        if not page:
-            return ResolveResult(Status.ERROR, detail="keine Seitenadresse in der Antwort")
-        url = f"ytdl://{page}"
+    page = info.get("webpage_url") or info.get("original_url")
+    formats = info.get("requested_formats") or []
+    if len(formats) > 1:
+        # Bild und Ton getrennt (nur bei normalen Videos, nicht beim Livestream).
+        video = next((f for f in formats if f.get("vcodec") not in (None, "none")), formats[0])
+        audio = next((f for f in formats if f is not video), formats[1])
+        url, audio_url = video.get("url"), audio.get("url")
+        if not url or not audio_url:
+            return ResolveResult(Status.ERROR, detail="keine Stream-Adresse in der Antwort")
     else:
-        url = info.get("url")
+        url, audio_url = info.get("url"), None
         if not url:
             return ResolveResult(Status.ERROR, detail="keine Stream-Adresse in der Antwort")
-    return ResolveResult(Status.LIVE, PlayTarget(url=url, title=title, live=is_live))
+    return ResolveResult(Status.LIVE, PlayTarget(url=url, title=title, live=is_live,
+                                                 audio_url=audio_url, page_url=page))
 
 
 class Resolver:

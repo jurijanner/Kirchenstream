@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installiert bzw. aktualisiert yt-dlp (in eigener Python-Umgebung) und Deno.
+# Installiert bzw. aktualisiert yt-dlp und python-vlc (in eigener Python-Umgebung) und Deno.
 # Läuft nachts über kirchenstream-update.timer und beim Installieren.
 set -euo pipefail
 
@@ -16,6 +16,8 @@ fi
 log "Aktualisiere yt-dlp"
 "$VENV/bin/pip" install --disable-pip-version-check --quiet --upgrade "yt-dlp[default]"
 log "yt-dlp $("$VENV/bin/yt-dlp" --version)"
+# python-vlc: Anbindung an libvlc für die Wiedergabe (passend zu VLC 3)
+"$VENV/bin/pip" install --disable-pip-version-check --quiet --upgrade "python-vlc<4"
 
 # --- Deno (JavaScript-Laufzeit, von yt-dlp für YouTube benötigt) ------------
 install_deno() {
