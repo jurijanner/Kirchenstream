@@ -45,7 +45,9 @@ DEFAULT_TEXTS: dict[str, list[str]] = {
 # Tafeln mit Platzhaltern werden nicht beim Start, sondern bei Bedarf gezeichnet.
 DYNAMIC_KINDS = ("not_live_next", "waiting", "waiting_soon")
 
-RELEASE_MODES = ("standby", "inactive_source", "none")
+# tv_source: meldet den Fernseher selbst (0.0.0.0) als aktive Quelle – manche
+# Fernseher springen nur so zurück zum Tuner (Ergebnis der Abnahme).
+RELEASE_MODES = ("standby", "inactive_source", "tv_source", "none")
 PLAYER_BACKENDS = ("vlc", "mpv")
 
 

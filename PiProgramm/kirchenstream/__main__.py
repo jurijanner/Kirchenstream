@@ -4,6 +4,7 @@ Zusätzliche Hilfsfunktionen zum Testen:
     --check-config        Konfiguration prüfen und anzeigen
     --test-resolve        YouTube einmal abfragen und das Ergebnis ausgeben
     --test-schedule       nächste angekündigte Übertragung suchen
+    --abnahme             geführte Abnahme am Fernseher (sudo kirchenstream --abnahme)
     --render-screens DIR  Hinweistafeln als PNG in DIR speichern (zum Anschauen)
 
 Ein Tastendruck lässt sich auch ohne Taster auslösen:
@@ -41,6 +42,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--check-config", action="store_true", help="Konfiguration prüfen und anzeigen")
     ap.add_argument("--test-resolve", action="store_true", help="YouTube einmal abfragen")
     ap.add_argument("--test-schedule", action="store_true", help="nächste angekündigte Übertragung suchen")
+    ap.add_argument("--abnahme", action="store_true", help="geführte Abnahme am Fernseher (mit sudo)")
+    ap.add_argument("--test-url", default=None, help="Livestream für den Bildtest der Abnahme")
     ap.add_argument("--render-screens", type=Path, metavar="DIR", help="Hinweistafeln als PNG speichern")
     ap.add_argument("--version", action="version", version=f"kirchenstream {__version__}")
     return ap.parse_args(argv)
@@ -110,6 +113,10 @@ def main(argv: list[str] | None = None) -> int:
         screens.prepare()
         print(f"Tafeln gespeichert in {args.render_screens}")
         return 0
+
+    if args.abnahme:
+        from . import acceptance
+        return acceptance.main_sync(cfg, args.config, args.test_url or acceptance.DEFAULT_TEST_URL)
 
     if args.test_schedule:
         import time as _time

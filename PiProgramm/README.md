@@ -72,6 +72,23 @@ kirchenstream --check-config     # zeigt die gültige Konfiguration
 kirchenstream --render-screens ~/tafeln   # Hinweistafeln als PNG speichern
 ```
 
+## Abnahme am Fernseher
+
+Beim Aufstellen am Fernseher der Senioren (per SSH, Fernbedienung bereithalten):
+
+```bash
+sudo kirchenstream --abnahme
+```
+
+Das Skript prüft zuerst automatisch Dienst, Internet-Geschwindigkeit, YouTube,
+Programme, Temperatur und Fernwartung. Dann führt es Schritt für Schritt durch
+die Fernseher-Tests (Einschalten, Ton, Test-Livestream, Umschalten auf Sat,
+Zurückholen, Zurückspringen zum Fernsehprogramm, Ausschalten, Standby per
+Fernbedienung) und zum Schluss durch einen Gesamttest mit dem Taster. Passende
+Einstellungen übernimmt es auf Wunsch selbst (mit Sicherung der alten Datei).
+Der Bericht mit allen CEC-Meldungen des Fernsehers liegt danach unter
+`/var/lib/kirchenstream/abnahme-*.txt`.
+
 ## Ablauf
 
 | Situation | Verhalten |

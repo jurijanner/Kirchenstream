@@ -139,6 +139,8 @@ class CecController:
     def __init__(self, cfg: CecConfig, on_event: EventCallback):
         self.cfg = cfg
         self.on_event = on_event
+        # Optional: bekommt jede empfangene Nachricht (für die Abnahme)
+        self.on_message: Callable[[CecMessage], None] | None = None
         self.phys_addr: str | None = None
         self.available = False
         self.session_active = False
@@ -320,6 +322,8 @@ class CecController:
         level = logging.DEBUG if msg.opcode.startswith("VENDOR_") else logging.INFO
         log.log(level, "CEC empfangen: %s von %d an %d %s", msg.opcode, msg.initiator, msg.destination,
                 msg.params or "")
+        if self.on_message is not None:
+            self.on_message(msg)
         for predicate, fut in list(self._waiters):
             if not fut.done() and predicate(msg):
                 fut.set_result(msg)
@@ -469,7 +473,21 @@ class CecController:
         if mode == "standby":
             await self._run("-t", str(TV), "--standby")
         elif mode == "inactive_source" and was_active and self.phys_addr_valid:
+            await self.send_inactive_source()
+        elif mode == "tv_source" and was_active:
+            await self.send_tv_source()
+
+    async def send_inactive_source(self) -> None:
+        """"Der Pi zeigt nichts mehr" – der Fernseher sucht sich selbst eine Quelle."""
+        if self.phys_addr_valid:
             await self._run("-t", str(TV), "--inactive-source", f"phys-addr={self.phys_addr}")
+
+    async def send_tv_source(self) -> None:
+        """Meldet den Fernseher (Adresse 0.0.0.0) als aktive Quelle: zurück zum Tuner."""
+        await self._run("-t", str(BROADCAST), "--active-source", "phys-addr=0.0.0.0")
+
+    async def send_standby(self) -> None:
+        await self._run("-t", str(TV), "--standby")
 
     def end_session(self) -> None:
         """Sitzung ohne Aktion am Fernseher beenden (z. B. Nutzer hat selbst umgeschaltet)."""

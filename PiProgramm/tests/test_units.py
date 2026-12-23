@@ -413,3 +413,35 @@ def test_schedule_finder_picks_earliest_from_descending_list(tmp_path):
     """)
     finder = ScheduleFinder(config.StreamConfig(ytdlp=script), clock=lambda: now)
     assert asyncio.run(finder.next_start()) == starts["f"]
+
+
+# ---------------------------------------------------------------- Abnahme: Konfiguration schreiben
+
+from kirchenstream.acceptance import apply_changes, set_config_value  # noqa: E402
+
+
+def test_set_config_value_replaces_commented_line():
+    text = '[cec]\n# Kommentar\n# release_if_tv_was_on  = "inactive_source"\n\n[timing]\n'
+    out = set_config_value(text, "cec", "release_if_tv_was_on", '"tv_source"')
+    assert 'release_if_tv_was_on = "tv_source"' in out
+    assert "# Kommentar" in out
+    assert config.from_dict(__import__("tomllib").loads(out)).cec.release_if_tv_was_on == "tv_source"
+
+
+def test_set_config_value_inserts_and_creates_section():
+    out = set_config_value("[stream]\nurl = 'x'\n", "cec", "smart_press_query", "false")
+    assert "[cec]\nsmart_press_query = false" in out
+    out2 = set_config_value("[cec]\n[timing]\n", "cec", "osd_name", '"Kirche"')
+    assert out2.startswith('[cec]\nosd_name = "Kirche"\n[timing]')
+
+
+def test_apply_changes_with_backup_and_validation(tmp_path):
+    path = tmp_path / "config.toml"
+    example = os.path.join(os.path.dirname(__file__), "..", "config", "config.example.toml")
+    path.write_text(open(example).read())
+    backup = apply_changes(path, {("cec", "release_if_tv_was_on"): '"standby"'})
+    assert backup.exists()
+    assert config.load(path).cec.release_if_tv_was_on == "standby"
+    with pytest.raises(Exception):
+        apply_changes(path, {("cec", "release_if_tv_was_on"): '"quatsch"'})
+    assert config.load(path).cec.release_if_tv_was_on == "standby"  # unverändert
