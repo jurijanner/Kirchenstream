@@ -24,10 +24,10 @@ Die Box-Rückseite (Anschlüsse) zeigt zum Fernseher, die Vorderseite mit dem
 Taster zum Benutzer. Für den Export wird alles so verschoben, dass die
 äußere hintere linke untere Ecke des Gehäuses bei (0, 0, 0) liegt.
 
-Deckelbefestigung: 3 Säulen aus zusammengeschraubten M2.5-Messing-
-Abstandshaltern (männlich/weiblich). Die hintere rechte Ecke hat keine Säule,
-weil dort USB- und HDMI-Seite direkt aneinanderstoßen; der Deckel wird dort
-durch seinen umlaufenden Zentrierrand gehalten.
+Deckelbefestigung: seitlich. Am Deckel hängen links und rechts zwei Laschen
+nach unten. In jeder Lasche steckt ein Messing-Abstandshalter M2.5x6
+(innen/innen) als Gewinde. Von außen wird je eine M2.5-Schraube durch ein
+3-mm-Loch in der Seitenwand in den Abstandshalter gedreht.
 """
 
 import math
@@ -48,7 +48,7 @@ BODEN = 3.0                # Bodendicke
 ECKENRADIUS = 4.0          # Rundung der senkrechten Außenkanten
 
 # Innenraum rund um die Platine (Abstand Platinenkante -> Innenwand)
-LUFT_LINKS = 8.0           # links: Platz für die Deckelsäulen
+LUFT_LINKS = 4.0           # links: Luft zur Wand (min. 3.0 wegen microSD)
 FRONTBEREICH = 26.0        # vorne: Platz für den Taster
 UEBERSTAND_HINTEN = 1.0    # so weit ragen HDMI/Micro-USB über die Platinenkante
 UEBERSTAND_RECHTS = 2.5    # so weit ragen USB/LAN über die Platinenkante
@@ -63,9 +63,10 @@ PI_LOECHER = [(3.5, 3.5), (3.5, 52.5), (61.5, 3.5), (61.5, 52.5)]
 
 # ---------- Verschraubung (M2.5-Messing-Set) ----------
 SW_BOLZEN = 5.0            # Schlüsselweite der Sechskant-Abstandshalter
-SW_MUTTER = 5.0            # Schlüsselweite M2.5-Mutter
-MUTTER_SPIEL = 0.3         # Zugabe für die Muttertasche (Druck-Toleranz)
-MUTTER_TASCHE_TIEFE = 2.6  # Tiefe der Muttertasche von unten (Mutter = 2.0 hoch)
+SW_MUTTER = 5.1            # Schlüsselweite deiner M2.5-Muttern (gemessen)
+MUTTER_HOEHE = 2.0         # Dicke der Muttern
+MUTTER_TASCHE_SW = 5.6     # Abstand der flachen Seiten der Muttertaschen
+MUTTER_TASCHE_TIEFE = 2.6  # Tiefe der Muttertasche im Boden (von unten)
 LOCH_M25 = 2.9             # Durchgangsloch für M2.5
 GEWINDEZAPFEN = 6.0        # Länge Außengewinde der Abstandshalter ("+6")
 ANKER_HOEHE = 6.5          # Höhe der Sockel ab Unterkante Boden (> GEWINDEZAPFEN!)
@@ -73,12 +74,17 @@ ANKER_D = 9.0              # Durchmesser der Sockel
 
 PI_ABSTANDSHALTER = 6.0    # Pi steht auf M2.5x6+6 (Platine 6 mm über Sockel)
 
-# Säulen für den Deckel: Abstandshalter von UNTEN nach OBEN (Körperlängen).
-# Alle Teile sind "männlich/weiblich" (z. B. M2.5x15+6).
-SAEULE = [15, 15, 12, 6]
-KLEMMSPALT = 0.2           # Säule endet so viel unter der Wandoberkante
-SAEULE_WANDABSTAND = 4.0   # Säulenmitte -> beide Innenwände
-SAEULEN_ECKEN = ["hinten-links", "vorne-links", "vorne-rechts"]
+# ---------- Deckelbefestigung (seitliche Laschen) ----------
+LICHTE_HOEHE = 40.7        # Platinenoberseite -> Deckelunterseite
+LASCHE_Y = None            # Y-Mitte der Laschen (Pi-Koord.); None = Wandmitte
+LASCHE_BREITE = 12.0       # Breite der Lasche entlang der Wand
+LASCHE_DICKE = 6.0         # = Länge des Abstandshalters M2.5x6 (innen/innen)
+LASCHE_FLEISCH = 2.5       # Kunststoff unter dem Sechskantloch
+LASCHE_GEWINDE = "abstandshalter"  # "abstandshalter" (Messing-Hülse eingedrückt)
+                                   # oder "direkt" (Schraube schneidet ins Plastik)
+SW_HUELSE = 5.2            # Sechskantloch für den Abstandshalter (SW 5.0 + Spiel)
+LOCH_DIREKT = 2.2          # Kernloch, falls LASCHE_GEWINDE = "direkt"
+WANDLOCH = 3.0             # Loch in der Seitenwand für die M2.5-Schraube
 
 # ---------- Deckel ----------
 DECKEL_DICKE = 3.0         # muss zum Gewinde des Tasters passen!
@@ -86,8 +92,6 @@ DECKEL_KANTE = 1.0         # Rundung der oberen Deckelkante (0 = aus)
 LIPPE_HOEHE = 3.0          # Zentrierrand unter dem Deckel
 LIPPE_DICKE = 1.6
 LIPPE_SPIEL = 0.3          # Luft zwischen Zentrierrand und Innenwand
-KOPF_D = 5.2               # Senkung für den Schraubenkopf (M2.5 Zylinderkopf)
-KOPF_TIEFE = 1.5
 
 # ---------- Taster ----------
 TASTER_LOCH = 16.4         # Bohrung für den 16-mm-Taster (16.3 ... 16.5)
@@ -106,9 +110,9 @@ ANSCHLUESSE = [
     ("hinten", "Klinke",      53.5,  3.0, "rund",     (10.0,)),
     # Rechte Seite, von hinten (HDMI-Seite) nach vorne (GPIO-Seite):
     # LAN 10.25 / USB 29.0 / USB 47.0 – bitte am echten Board nachmessen!
-    ("rechts", "LAN",         10.25, 6.8, "rechteck", (17.0, 15.0)),
-    ("rechts", "USB 1",       29.0,  8.0, "rechteck", (15.0, 17.0)),
-    ("rechts", "USB 2",       47.0,  8.0, "rechteck", (15.0, 17.0)),
+    ("rechts", "LAN",         10.25, 7.3, "rechteck", (17.0, 16.0)),
+    ("rechts", "USB 1",       29.0,  8.5, "rechteck", (16.0, 18.0)),
+    ("rechts", "USB 2",       47.0,  8.5, "rechteck", (16.0, 18.0)),
 ]
 MICROSD_SCHLITZ = False    # Schlitz in der linken Wand für die microSD-Karte
 
@@ -136,7 +140,7 @@ FUSS_TIEFE = 1.0
 EXPORT = True
 EXPORT_ORDNER = "export"   # relativ zum Skript
 STL_GENAUIGKEIT = 0.02     # max. Abweichung der STL-Dreiecke in mm
-PROBESTUECK = True         # kleines Teststück für Taster + Gewindesockel
+PROBESTUECK = True         # kleines Teststück: Taster, Sockel, Wand + Lasche
 
 # =============================================================================
 #  AB HIER NUR ÄNDERN, WENN MAN WEISS, WAS MAN TUT
@@ -148,8 +152,10 @@ EPS = 0.01
 # ---------- abgeleitete Maße ----------
 Z_PLATINE_UNTEN = ANKER_HOEHE + PI_ABSTANDSHALTER
 Z_PLATINE_OBEN = Z_PLATINE_UNTEN + PI_DICKE
-Z_WAND = ANKER_HOEHE + sum(SAEULE) + KLEMMSPALT       # Wandoberkante
+Z_WAND = Z_PLATINE_OBEN + LICHTE_HOEHE                # Wandoberkante
 Z_DECKEL_OBEN = Z_WAND + DECKEL_DICKE
+Z_ABLUFT = Z_WAND - LIPPE_HOEHE - 1.0 - SCHLITZ_H     # Unterkante obere Schlitze
+Z_LASCHE_LOCH = Z_ABLUFT + SCHLITZ_H / 2.0            # Schraube mittig in der Schlitzreihe
 
 # Innenraum (Pi-Koordinaten)
 XI0 = -LUFT_LINKS
@@ -161,6 +167,8 @@ XO0, XO1 = XI0 - WAND, XI1 + WAND
 YO0, YO1 = YI0 - WAND, YI1 + WAND
 R_INNEN = max(ECKENRADIUS - WAND, 0.0)
 
+if LASCHE_Y is None:
+    LASCHE_Y = (YI0 + YI1) / 2.0
 if TASTER_POS is None:
     TASTER_POS = (PI_L / 2.0, PI_B + FRONTBEREICH / 2.0)
 
@@ -168,15 +176,9 @@ if TASTER_POS is None:
 VERSATZ = V(-XO0, -YO0, 0)
 
 
-def saeulen_positionen():
-    a = SAEULE_WANDABSTAND
-    ecken = {
-        "hinten-links": (XI0 + a, YI0 + a),
-        "hinten-rechts": (XI1 - a, YI0 + a),
-        "vorne-links": (XI0 + a, YI1 - a),
-        "vorne-rechts": (XI1 - a, YI1 - a),
-    }
-    return [ecken[e] for e in SAEULEN_ECKEN]
+def laschen_seiten():
+    """(Wand-Innenseite, Richtung ins Gehäuse) für linke und rechte Lasche."""
+    return [(XI0, +1), (XI1, -1)]
 
 
 def fuss_positionen():
@@ -208,11 +210,12 @@ def gerundeter_quader(x0, y0, x1, y1, z0, hoehe, r):
     return q
 
 
-def sechskant(cx, cy, z0, hoehe, sw):
-    """Sechskant-Prisma mit Schlüsselweite sw (Flanken parallel zur X-Achse)."""
+def sechskant(cx, cy, z0, hoehe, sw, winkel=30):
+    """Sechskant-Prisma mit Schlüsselweite sw.
+    winkel=30: flache Seiten parallel zur Y-Achse, winkel=0: parallel zur X-Achse."""
     r = sw / 2.0 / COS30
-    punkte = [V(cx + r * math.cos(math.radians(30 + 60 * i)),
-                cy + r * math.sin(math.radians(30 + 60 * i)), z0)
+    punkte = [V(cx + r * math.cos(math.radians(winkel + 60 * i)),
+                cy + r * math.sin(math.radians(winkel + 60 * i)), z0)
               for i in range(6)]
     punkte.append(punkte[0])
     return Part.Face(Part.makePolygon(punkte)).extrude(V(0, 0, hoehe))
@@ -242,8 +245,9 @@ def aufraeumen(form):
         return form
 
 
-def schlitze_in_wand(wand, z0, hoehe):
-    """Senkrechte Lüftungsschlitze gleichmäßig verteilt in einer Wand."""
+def schlitze_in_wand(wand, z0, hoehe, frei=None):
+    """Senkrechte Lüftungsschlitze gleichmäßig verteilt in einer Wand.
+    frei = (von, bis): in diesem Bereich keine Schlitze."""
     if wand in ("hinten", "vorne"):
         a, b = XI0 + SCHLITZ_RAND, XI1 - SCHLITZ_RAND
     else:
@@ -257,6 +261,8 @@ def schlitze_in_wand(wand, z0, hoehe):
     for i in range(anzahl):
         m = start + i * SCHLITZ_RASTER
         h = SCHLITZ_B / 2.0
+        if frei and frei[0] - h < m < frei[1] + h:
+            continue
         if wand == "hinten":
             teile.append(quader(m - h, YO0 - 1, z0, m + h, YI0 + 1, z0 + hoehe))
         elif wand == "vorne":
@@ -285,8 +291,40 @@ def gewindesockel(cx, cy):
     """Sockel + Loch + Muttertasche von unten (für einen 'männlichen' Bolzen)."""
     sockel = zylinder(cx, cy, 0, ANKER_HOEHE, ANKER_D)
     loch = zylinder(cx, cy, -1, ANKER_HOEHE + 2, LOCH_M25)
-    tasche = sechskant(cx, cy, -1, MUTTER_TASCHE_TIEFE + 1, SW_MUTTER + MUTTER_SPIEL)
+    tasche = sechskant(cx, cy, -1, MUTTER_TASCHE_TIEFE + 1, MUTTER_TASCHE_SW)
     return sockel, [loch, tasche]
+
+
+def sechskant_x(x0, cy, cz, laenge, sw):
+    """Sechskant-Loch entlang der X-Achse, Spitze nach oben (druckt ohne Stützen)."""
+    r = sw / 2.0 / COS30
+    punkte = [V(x0, cy + r * math.cos(math.radians(90 + 60 * i)),
+                cz + r * math.sin(math.radians(90 + 60 * i))) for i in range(6)]
+    punkte.append(punkte[0])
+    return Part.Face(Part.makePolygon(punkte)).extrude(V(laenge, 0, 0))
+
+
+def lasche(x_wand, richtung):
+    """Lasche am Deckel (Körper, Ausschnitte) an der Wand x_wand."""
+    x0 = x_wand + richtung * LIPPE_SPIEL
+    x1 = x0 + richtung * LASCHE_DICKE
+    xa, xb = sorted((x0, x1))
+    r_loch = SW_HUELSE / 2.0 / COS30
+    z_unten = Z_LASCHE_LOCH - r_loch - LASCHE_FLEISCH
+    koerper = quader(xa, LASCHE_Y - LASCHE_BREITE / 2, z_unten,
+                     xb, LASCHE_Y + LASCHE_BREITE / 2, Z_WAND + 0.1)
+    if LASCHE_GEWINDE == "abstandshalter":
+        loch = sechskant_x(xa - 1, LASCHE_Y, Z_LASCHE_LOCH, LASCHE_DICKE + 2, SW_HUELSE)
+    else:
+        loch = Part.makeCylinder(LOCH_DIREKT / 2, LASCHE_DICKE + 2,
+                                 V(xa - 1, LASCHE_Y, Z_LASCHE_LOCH), V(1, 0, 0))
+    return koerper, [loch]
+
+
+def wandloch(x_wand, richtung):
+    xa = x_wand - richtung * (WAND + 1)
+    return Part.makeCylinder(WANDLOCH / 2, WAND + 2,
+                             V(min(xa, x_wand + richtung), LASCHE_Y, Z_LASCHE_LOCH), V(1, 0, 0))
 
 
 # =============================================================================
@@ -300,8 +338,8 @@ def baue_unterteil():
 
     plus, minus = [], []
 
-    # Sockel für Pi und Säulen
-    for (x, y) in list(PI_LOECHER) + saeulen_positionen():
+    # Sockel für den Pi
+    for (x, y) in PI_LOECHER:
         s, w = gewindesockel(x, y)
         plus.append(s)
         minus += w
@@ -324,13 +362,18 @@ def baue_unterteil():
         minus.append(quader(XO0 - 1, 28.0 - 7.5, Z_PLATINE_UNTEN - 4.0,
                             XI0 + 1, 28.0 + 7.5, Z_PLATINE_UNTEN + 1.0))
 
-    # Lüftung
+    # Lüftung (an den Laschen bleibt die Wand oben geschlossen)
     z_zuluft = BODEN + 2.0
-    z_abluft = Z_WAND - LIPPE_HOEHE - 1.0 - SCHLITZ_H
+    frei = (LASCHE_Y - LASCHE_BREITE / 2 - 1.0, LASCHE_Y + LASCHE_BREITE / 2 + 1.0)
     for w in ZULUFT_WAENDE:
         minus += schlitze_in_wand(w, z_zuluft, SCHLITZ_H)
     for w in ABLUFT_WAENDE:
-        minus += schlitze_in_wand(w, z_abluft, SCHLITZ_H)
+        minus += schlitze_in_wand(w, Z_ABLUFT, SCHLITZ_H,
+                                  frei if w in ("links", "rechts") else None)
+
+    # Schraublöcher für die Deckellaschen
+    for (x_wand, richtung) in laschen_seiten():
+        minus.append(wandloch(x_wand, richtung))
 
     # Gummifüße
     if FUESSE:
@@ -363,36 +406,45 @@ def baue_deckel():
                                     Z_WAND - LIPPE_HOEHE - 1, LIPPE_HOEHE + 2,
                                     max(R_INNEN - d, 0.0))
     lippe = lippe_aussen.cut(lippe_innen)
-    # Aussparungen für die Säulen
-    frei = SW_BOLZEN / 2 / COS30 + 0.7
-    lippe = abziehen(lippe, [zylinder(x, y, Z_WAND - LIPPE_HOEHE - 1,
-                                      LIPPE_HOEHE + 1, 2 * frei)
-                             for (x, y) in saeulen_positionen()])
 
-    deckel = platte.fuse(lippe)
+    plus, minus = [lippe], []
+    for (x_wand, richtung) in laschen_seiten():
+        k, w = lasche(x_wand, richtung)
+        plus.append(k)
+        minus += w
+    deckel = platte.fuse(plus)
 
-    minus = []
-    for (x, y) in saeulen_positionen():
-        minus.append(zylinder(x, y, Z_WAND - 1, DECKEL_DICKE + 2, LOCH_M25))
-        minus.append(zylinder(x, y, Z_DECKEL_OBEN - KOPF_TIEFE, KOPF_TIEFE + 1, KOPF_D))
     minus.append(zylinder(TASTER_POS[0], TASTER_POS[1], Z_WAND - 1,
                           DECKEL_DICKE + 2, TASTER_LOCH))
     return aufraeumen(abziehen(deckel, minus))
 
 
 # =============================================================================
-#  Probestück: Tasterloch, Gewindesockel mit Muttertasche, Deckelschraube
+#  Probestück: Tasterloch, Gewindesockel, Wandstück + Lasche
 # =============================================================================
 
 def baue_probestueck():
+    """Wandstück mit 3-mm-Loch und Lasche mit Sechskantloch, Abstand wie im Gehäuse.
+    Beide stehen senkrecht, also genau so wie beim echten Druck."""
     platte = gerundeter_quader(0, 0, 56, 28, 0, DECKEL_DICKE, 2.0)
-    sockel, w = gewindesockel(46, 14)
-    teil = platte.fuse(sockel)
+    sockel, w = gewindesockel(48, 14)
+    r_loch = SW_HUELSE / 2.0 / COS30
+    z_loch = DECKEL_DICKE + LASCHE_FLEISCH + r_loch
+    hoehe = z_loch + r_loch + LASCHE_FLEISCH
+    wand = quader(25.0, 14.0, 0, 25.0 + WAND, 26.0, hoehe)
+    x_l = 25.0 + WAND + LIPPE_SPIEL
+    lasche_ = quader(x_l, 14.0, 0, x_l + LASCHE_DICKE, 26.0, hoehe)
+    teil = platte.fuse([sockel, wand, lasche_])
     minus = list(w)
     minus.append(zylinder(14, 14, -1, DECKEL_DICKE + 2, TASTER_LOCH))
-    # Deckelschraube (Senkung oben, wie am Deckel in Drucklage unten)
-    minus.append(zylinder(31, 6, -1, DECKEL_DICKE + 2, LOCH_M25))
-    minus.append(zylinder(31, 6, DECKEL_DICKE - KOPF_TIEFE, KOPF_TIEFE + 1, KOPF_D))
+    minus.append(Part.makeCylinder(WANDLOCH / 2, WAND + 2, V(24.0, 20.0, z_loch), V(1, 0, 0)))
+    if LASCHE_GEWINDE == "abstandshalter":
+        minus.append(sechskant_x(x_l - 1, 20.0, z_loch, LASCHE_DICKE + 2, SW_HUELSE))
+    else:
+        minus.append(Part.makeCylinder(LOCH_DIREKT / 2, LASCHE_DICKE + 2,
+                                       V(x_l - 1, 20.0, z_loch), V(1, 0, 0)))
+    # Spalt zwischen Wand und Lasche bis auf die Platte frei halten
+    minus.append(quader(25.0 + WAND, 13.0, DECKEL_DICKE, x_l, 27.0, hoehe + 1))
     return aufraeumen(abziehen(teil, minus))
 
 
@@ -403,12 +455,13 @@ def baue_probestueck():
 def baue_pi_attrappe():
     zu, zo = Z_PLATINE_UNTEN, Z_PLATINE_OBEN
     teile = [gerundeter_quader(0, 0, PI_L, PI_B, zu, PI_DICKE, PI_ECKENRADIUS)]
-    teile.append(quader(6.35, -UEBERSTAND_HINTEN, zo, 14.85, 5.0, zo + 3.0))   # Micro-USB
-    teile.append(quader(24.5, -UEBERSTAND_HINTEN, zo, 39.5, 11.5, zo + 6.5))   # HDMI
-    teile.append(quader(50.0, 0.0, zo, 57.0, 14.0, zo + 6.0))                   # Klinke
-    teile.append(quader(66.0, 10.25 - 8.0, zo, PI_L + UEBERSTAND_RECHTS, 10.25 + 8.0, zo + 13.5))  # LAN
+    # Buchsen etwas größer als nominal (am echten Pi bis 1 mm größer gemessen)
+    teile.append(quader(6.1, -UEBERSTAND_HINTEN, zo, 15.1, 5.0, zo + 4.0))     # Micro-USB
+    teile.append(quader(24.0, -UEBERSTAND_HINTEN, zo, 40.0, 11.5, zo + 7.5))   # HDMI
+    teile.append(quader(49.5, 0.0, zo, 57.5, 14.0, zo + 7.0))                   # Klinke
+    teile.append(quader(66.0, 10.25 - 8.5, zo, PI_L + UEBERSTAND_RECHTS, 10.25 + 8.5, zo + 14.5))  # LAN
     for y in (29.0, 47.0):                                                      # USB
-        teile.append(quader(70.0, y - 6.6, zo, PI_L + UEBERSTAND_RECHTS, y + 6.6, zo + 16.0))
+        teile.append(quader(70.0, y - 7.1, zo, PI_L + UEBERSTAND_RECHTS, y + 7.1, zo + 17.0))
     teile.append(quader(22.5, 24.5, zo, 36.5, 38.5, zo + 9.5))                  # Kühlkörper
     teile.append(quader(7.0, 50.0, zo, 58.0, 56.0, zo + 22.0))                  # GPIO + Dupont
     teile.append(quader(-2.5, 22.0, zu - 1.5, 12.0, 34.0, zu))                  # microSD
@@ -416,12 +469,15 @@ def baue_pi_attrappe():
 
 
 def baue_bolzen():
-    """Messing-Abstandshalter (Pi + Säulen) zur Ansicht."""
+    """Messing-Abstandshalter (Pi + Laschen) zur Ansicht."""
     teile = []
     for (x, y) in PI_LOECHER:
         teile.append(sechskant(x, y, ANKER_HOEHE, PI_ABSTANDSHALTER, SW_BOLZEN))
-    for (x, y) in saeulen_positionen():
-        teile.append(sechskant(x, y, ANKER_HOEHE, sum(SAEULE), SW_BOLZEN))
+    if LASCHE_GEWINDE == "abstandshalter":
+        for (x_wand, richtung) in laschen_seiten():
+            x0 = x_wand + richtung * LIPPE_SPIEL
+            xa = min(x0, x0 + richtung * LASCHE_DICKE)
+            teile.append(sechskant_x(xa, LASCHE_Y, Z_LASCHE_LOCH, LASCHE_DICKE, SW_BOLZEN))
     return vereinigen(teile)
 
 
@@ -448,6 +504,11 @@ def pruefe(unterteil, deckel, pi, bolzen, taster):
         warnung("ANKER_HOEHE ist kleiner als der Gewindezapfen – Gewinde schaut unten heraus.")
     if MUTTER_TASCHE_TIEFE > ANKER_HOEHE - BODEN:
         warnung("Muttertasche ist tiefer als der Sockel über dem Boden.")
+    eckmass = SW_MUTTER / COS30
+    if MUTTER_TASCHE_SW > eckmass - 0.15:
+        warnung("Muttertasche (SW %.2f) ist fast so groß wie das Eckmaß der Mutter "
+                "(%.2f) – die Mutter kann sich darin drehen. SW_MUTTER nachmessen!"
+                % (MUTTER_TASCHE_SW, eckmass))
     lichte_hoehe = Z_WAND - Z_PLATINE_OBEN
     if lichte_hoehe < 38.0:
         warnung("Lichte Höhe über der Platine nur %.1f mm (< 38 mm)." % lichte_hoehe)
@@ -461,18 +522,18 @@ def pruefe(unterteil, deckel, pi, bolzen, taster):
             warnung("Taster kollidiert mit dem Unterteil (%.1f mm³)." % v)
     v = bolzen.common(pi).Volume
     if v > 0.5:
-        warnung("Säulen kollidieren mit dem Pi (%.1f mm³)." % v)
+        warnung("Abstandshalter kollidieren mit dem Pi (%.1f mm³)." % v)
     v = taster.common(pi).Volume
     if v > 0.5:
         warnung("Taster kollidiert mit dem Pi (%.1f mm³)." % v)
     v = taster.common(bolzen).Volume
     if v > 0.5:
-        warnung("Taster kollidiert mit einer Säule (%.1f mm³)." % v)
+        warnung("Taster kollidiert mit einem Abstandshalter (%.1f mm³)." % v)
 
-    r_tasche = (SW_MUTTER + MUTTER_SPIEL) / 2 / COS30
+    r_tasche = MUTTER_TASCHE_SW / 2 / COS30
     if FUESSE:
         for (fx, fy) in fuss_positionen():
-            for (x, y) in list(PI_LOECHER) + saeulen_positionen():
+            for (x, y) in PI_LOECHER:
                 if math.hypot(fx - x, fy - y) < FUSS_D / 2 + r_tasche + 0.5:
                     warnung("Fuß bei (%.1f, %.1f) überschneidet eine Muttertasche." % (fx, fy))
     return ok
@@ -575,9 +636,10 @@ def main():
     App.Console.PrintMessage("Platine: Unterseite %.1f mm, Oberseite %.1f mm über Tisch\n"
                              % (Z_PLATINE_UNTEN, Z_PLATINE_OBEN))
     App.Console.PrintMessage("Lichte Höhe über Platine: %.1f mm\n" % (Z_WAND - Z_PLATINE_OBEN))
-    App.Console.PrintMessage("Säule je Ecke (unten -> oben): %s  = %.0f mm, %d Säulen\n"
-                             % (" + ".join("M2.5x%g+6" % s for s in SAEULE),
-                                sum(SAEULE), len(SAEULEN_ECKEN)))
+    App.Console.PrintMessage("Deckelschrauben: Mitte %.1f mm über Tisch, %.1f mm ab Hinterkante"
+                             " (außen gemessen)\n" % (Z_LASCHE_LOCH, LASCHE_Y - YO0))
+    App.Console.PrintMessage("Pi-Ecke (0,0) liegt im Modell bei X = %.1f, Y = %.1f\n"
+                             % (-XO0, -YO0))
     App.Console.PrintMessage("Unterteil-Volumen: %.1f cm³, Deckel: %.1f cm³\n"
                              % (unterteil.Volume / 1000, deckel.Volume / 1000))
     App.Console.PrintMessage("Prüfung: %s\n" % ("alles in Ordnung" if alles_ok
