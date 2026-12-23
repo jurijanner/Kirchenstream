@@ -230,3 +230,40 @@ def test_screens_render_png(tmp_path):
     from PIL import Image
     with Image.open(screens.get("wait").path) as img:
         assert img.size == (1920, 1080)
+
+
+def test_cec_monitor_reads_block_buffered_output(tmp_path):
+    """Der Monitor muss Meldungen sofort sehen, auch wenn cec-ctl nicht selbst flusht."""
+    from kirchenstream.cec import CecController
+
+    fake = tmp_path / "cec-ctl"
+    fake.write_text(textwrap.dedent("""\
+        #!/usr/bin/env python3
+        import time
+        print("Received from TV to all (0 to 15): ACTIVE_SOURCE (0x82):")
+        print("\\tphys-addr: 0.0.0.0")
+        time.sleep(30)  # ohne flush: in einer Pipe käme nichts an
+    """))
+    fake.chmod(0o755)
+    device = tmp_path / "cec0"
+    device.write_text("")
+
+    async def scenario():
+        events = []
+        cfg = config.CecConfig(cec_ctl=str(fake), cec_ctl_monitor=str(fake), device=str(device))
+        ctl = CecController(cfg, lambda kind, data: events.append((kind, data)))
+        ctl.phys_addr = "1.0.0.0"
+        ctl.session_active = True
+        task = asyncio.create_task(ctl._monitor_loop())
+        for _ in range(40):
+            if events:
+                break
+            await asyncio.sleep(0.05)
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        assert events and events[0][0] == "source_lost"
+
+    asyncio.run(scenario())

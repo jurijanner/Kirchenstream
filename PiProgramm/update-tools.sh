@@ -19,6 +19,19 @@ log "yt-dlp $("$VENV/bin/yt-dlp" --version)"
 # python-vlc: Anbindung an libvlc für die Wiedergabe (passend zu VLC 3)
 "$VENV/bin/pip" install --disable-pip-version-check --quiet --upgrade "python-vlc<4"
 
+# --- cec-ctl für das Mithören ---------------------------------------------
+# Der Monitor-Modus von CEC braucht das Recht CAP_NET_ADMIN. Statt dem ganzen
+# Dienst dieses Recht zu geben, bekommt es nur eine Kopie von cec-ctl, die
+# allein der Dienstbenutzer ausführen darf. Wird bei jedem Lauf erneuert,
+# damit sie nach Paket-Updates aktuell bleibt.
+if command -v cec-ctl >/dev/null 2>&1 && command -v setcap >/dev/null 2>&1 \
+        && getent group kirchenstream >/dev/null; then
+    install -d -m 755 /opt/kirchenstream/bin
+    install -m 750 -o root -g kirchenstream "$(command -v cec-ctl)" /opt/kirchenstream/bin/cec-ctl-monitor
+    setcap cap_net_admin+ep /opt/kirchenstream/bin/cec-ctl-monitor
+    log "cec-ctl-monitor eingerichtet"
+fi
+
 # --- Deno (JavaScript-Laufzeit, von yt-dlp für YouTube benötigt) ------------
 install_deno() {
     local tmp

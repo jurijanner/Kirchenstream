@@ -104,6 +104,9 @@ class CecConfig:
     enabled: bool = True
     device: str = "/dev/cec0"
     cec_ctl: str = "cec-ctl"
+    # Kopie von cec-ctl mit dem Recht CAP_NET_ADMIN, nur für das Mithören
+    # (der Monitor-Modus des Kernels verlangt dieses Recht). Fehlt sie, wird cec_ctl benutzt.
+    cec_ctl_monitor: str = "/opt/kirchenstream/bin/cec-ctl-monitor"
     # Name, den der Fernseher für diesen Eingang anzeigt (max. 14 Zeichen).
     osd_name: str = "Gottesdienst"
     # Pause zwischen "Fernseher an" und "Pi als Quelle wählen" (Sekunden).

@@ -46,7 +46,7 @@ apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
     vlc-bin vlc-plugin-base vlc-plugin-video-output mpv \
     v4l-utils python3 python3-venv python3-gpiozero python3-lgpio python3-pil \
-    fonts-dejavu-core curl unzip ca-certificates
+    fonts-dejavu-core curl unzip ca-certificates libcap2-bin
 
 # ---------------------------------------------------------------------------
 step "Benutzer $SERVICE_USER anlegen"

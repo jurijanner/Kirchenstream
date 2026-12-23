@@ -17,8 +17,9 @@ import asyncio
 import collections
 import contextlib
 import logging
+import os
 import re
-import shutil
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -98,6 +99,32 @@ class MonitorParser:
         return [msg]
 
 
+def _read_pty(fd: int, loop: asyncio.AbstractEventLoop, lines: asyncio.Queue) -> None:
+    """Liest Zeilen aus dem Pseudo-Terminal (in eigenem Thread) und reicht sie weiter.
+
+    Endet der Kindprozess, liefert read() einen Fehler (EIO); dann kommt None als Ende.
+    """
+    buf = b""
+    try:
+        while True:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            buf += chunk
+            *complete, buf = buf.split(b"\n")
+            for line in complete:
+                loop.call_soon_threadsafe(lines.put_nowait, line.rstrip(b"\r"))
+    finally:
+        os.close(fd)
+        try:
+            loop.call_soon_threadsafe(lines.put_nowait, None)
+        except RuntimeError:
+            pass  # Ereignisschleife schon beendet
+
+
 def parse_power(text: str) -> str | None:
     match = POWER_RE.search(text)
     return POWER_STATES.get(match.group(1)) if match else None
@@ -122,7 +149,6 @@ class CecController:
         self._monitor_task: asyncio.Task | None = None
         self._side_tasks: set[asyncio.Task] = set()
         self._waiters: list[tuple[Callable[[CecMessage], bool], asyncio.Future]] = []
-        self._stdbuf = ["stdbuf", "-oL"] if shutil.which("stdbuf") else []
 
     # ------------------------------------------------------------------ Grundlagen
 
@@ -203,33 +229,40 @@ class CecController:
 
     async def _monitor_loop(self) -> None:
         backoff = 1.0
+        loop = asyncio.get_running_loop()
         while True:
-            cmd = [*self._stdbuf, self.cfg.cec_ctl, "-d", self.cfg.device, "--monitor"]
+            binary = self.cfg.cec_ctl_monitor if Path(self.cfg.cec_ctl_monitor).exists() else self.cfg.cec_ctl
+            cmd = [binary, "-d", self.cfg.device, "--monitor"]
+            # Ausgabe über ein Pseudo-Terminal: Dann schreibt cec-ctl jede Zeile sofort
+            # (in eine Pipe würde es puffern; stdbuf wirkt bei Programmen mit
+            # Sonderrechten nicht). stdin bleibt eine offene Leitung.
+            master, slave = os.openpty()
+            lines: asyncio.Queue = asyncio.Queue()
             try:
-                # stdin als offene Leitung: Manche cec-ctl-Versionen beenden den
-                # Monitor, sobald die Eingabe zu Ende ist (unter systemd /dev/null).
                 proc = await asyncio.create_subprocess_exec(
-                    *cmd, stdin=asyncio.subprocess.PIPE,
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
+                    *cmd, stdin=asyncio.subprocess.PIPE, stdout=slave, stderr=slave
                 )
             except OSError as exc:
+                os.close(master)
+                os.close(slave)
                 log.error("CEC-Monitor nicht startbar: %s", exc)
                 await asyncio.sleep(30)
                 continue
+            os.close(slave)
+            threading.Thread(target=_read_pty, args=(master, loop, lines), daemon=True).start()
             parser = MonitorParser()
             started = time.monotonic()
             recent: collections.deque[str] = collections.deque(maxlen=6)
             try:
-                assert proc.stdout is not None
                 while True:
                     try:
-                        raw = await asyncio.wait_for(proc.stdout.readline(), timeout=0.3)
+                        raw = await asyncio.wait_for(lines.get(), timeout=0.3)
                     except asyncio.TimeoutError:
                         items = parser.flush()
                     else:
-                        if not raw:
+                        if raw is None:
                             break
-                        text = raw.decode(errors="replace").rstrip("\n")
+                        text = raw.decode(errors="replace")
                         recent.append(text)
                         items = parser.feed(text)
                     for item in items:
@@ -237,7 +270,7 @@ class CecController:
             finally:
                 if proc.returncode is None:
                     proc.kill()
-                    await proc.wait()
+                await proc.wait()
             if time.monotonic() - started > 60:
                 backoff = 1.0
             log.warning("CEC-Monitor beendet (Exit-Code %s), Neustart in %.0f s. Letzte Ausgabe: %s",
