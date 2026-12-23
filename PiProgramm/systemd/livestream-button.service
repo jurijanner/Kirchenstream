@@ -1,0 +1,31 @@
+[Unit]
+Description=Kirchenstream – Ein-Knopf-Livestream-Player
+Documentation=https://github.com/jurijanner/Kirchenstream
+After=network.target sound.target
+# Nie endgültig aufgeben, auch nach vielen Neustarts
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=kirchenstream
+Group=kirchenstream
+# Laufzeitdateien (mpv-Steuerung, Tafeln) im RAM, Cache für yt-dlp/Deno
+RuntimeDirectory=kirchenstream
+CacheDirectory=kirchenstream
+StateDirectory=kirchenstream
+WorkingDirectory=/run/kirchenstream
+Environment=PYTHONPATH=/opt/kirchenstream/app
+Environment=PYTHONUNBUFFERED=1
+Environment=HOME=/var/lib/kirchenstream
+Environment=XDG_CACHE_HOME=/var/cache/kirchenstream
+Environment=DENO_DIR=/var/cache/kirchenstream/deno
+# lgpio (Taster) legt Hilfsdateien im Arbeitsverzeichnis an
+Environment=LG_WD=/run/kirchenstream
+ExecStart=/usr/bin/python3 -m kirchenstream --config /etc/kirchenstream/config.toml
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

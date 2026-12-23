@@ -1,0 +1,229 @@
+"""Tests für Konfiguration, YouTube-Auswertung, CEC-Ausgabe und Tafeln."""
+
+import asyncio
+import json
+import os
+import stat
+import textwrap
+
+import pytest
+
+from kirchenstream import config
+from kirchenstream.cec import CecMessage, MonitorParser, PhysAddrEvent, parse_power
+from kirchenstream.screens import Screens
+from kirchenstream.stream import Resolver, Status, classify_error, target_from_info
+
+# ---------------------------------------------------------------- Konfiguration
+
+
+def test_defaults_load_without_file(tmp_path):
+    cfg = config.load(tmp_path / "fehlt.toml")
+    assert cfg.button.gpio == 3
+    assert "@StNikolaiLivestream/live" in cfg.stream.url
+
+
+def test_example_config_is_valid():
+    path = os.path.join(os.path.dirname(__file__), "..", "config", "config.example.toml")
+    cfg = config.load(path)
+    assert cfg.cec.release_if_tv_was_off == "standby"
+
+
+def test_override_and_int_to_float(tmp_path):
+    path = tmp_path / "c.toml"
+    path.write_text('[timing]\nnotice_duration = 25\n[screens.texts]\nended = ["Ende", "Tschüss"]\n')
+    cfg = config.load(path)
+    assert cfg.timing.notice_duration == 25.0
+    assert cfg.screens.text_for("ended") == ("Ende", "Tschüss")
+
+
+@pytest.mark.parametrize("content", [
+    "[stream]\nurll = 'x'\n",
+    "[streams]\nurl = 'x'\n",
+    "[cec]\nrelease_if_tv_was_on = 'aus'\n",
+    "[button]\nlockout = 'lang'\n",
+    "[screens.texts]\nwait = ['nur einer']\n",
+])
+def test_invalid_config_is_rejected(tmp_path, content):
+    path = tmp_path / "c.toml"
+    path.write_text(content)
+    with pytest.raises(config.ConfigError):
+        config.load(path)
+
+
+# ---------------------------------------------------------------- YouTube
+
+
+@pytest.mark.parametrize("stderr,status", [
+    ("ERROR: [youtube:tab] @StNikolaiLivestream: The channel is not currently live", Status.NOT_LIVE),
+    ("ERROR: [youtube] abc: This live event will begin in 2 hours.", Status.NOT_LIVE),
+    ("ERROR: Unable to download webpage: <urlopen error [Errno -3] Temporary failure in name resolution>",
+     Status.NO_NETWORK),
+    ("ERROR: Unable to download webpage: HTTP Error 429: Too Many Requests", Status.ERROR),
+    ("ERROR: [youtube] abc: Sign in to confirm you're not a bot", Status.ERROR),
+])
+def test_classify_error(stderr, status):
+    assert classify_error(stderr) is status
+
+
+def test_live_hls_target():
+    info = {"live_status": "is_live", "url": "https://manifest/hls.m3u8", "title": "Gottesdienst"}
+    result = target_from_info(info, allow_vod=False)
+    assert result.status is Status.LIVE
+    assert result.target.url == "https://manifest/hls.m3u8"
+    assert result.target.live
+
+
+def test_ended_stream_is_not_live():
+    assert target_from_info({"live_status": "post_live", "url": "x"}, False).status is Status.NOT_LIVE
+    assert target_from_info({"live_status": "was_live", "url": "x"}, False).status is Status.NOT_LIVE
+
+
+def test_vod_only_in_test_mode():
+    info = {
+        "live_status": "was_live", "webpage_url": "https://www.youtube.com/watch?v=abc",
+        "requested_formats": [{"url": "v"}, {"url": "a"}],
+    }
+    assert target_from_info(info, False).status is Status.NOT_LIVE
+    result = target_from_info(info, True)
+    assert result.status is Status.LIVE
+    assert result.target.url == "ytdl://https://www.youtube.com/watch?v=abc"
+    assert not result.target.live
+
+
+def _fake_ytdlp(tmp_path, body):
+    script = tmp_path / "yt-dlp"
+    script.write_text("#!/usr/bin/env python3\nimport sys, json, time\n" + textwrap.dedent(body))
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    return str(script)
+
+
+def _resolver(tmp_path, body, **kw):
+    cfg = config.StreamConfig(ytdlp=_fake_ytdlp(tmp_path, body), network_check_host="", **kw)
+    return Resolver(cfg)
+
+
+def test_resolver_live(tmp_path):
+    info = {"live_status": "is_live", "url": "https://hls", "title": "Messe"}
+    r = _resolver(tmp_path, f"print(json.dumps({json.dumps(info)}))")
+    result = asyncio.run(r.resolve())
+    assert result.status is Status.LIVE and result.target.url == "https://hls"
+
+
+def test_resolver_not_live(tmp_path):
+    r = _resolver(tmp_path, """
+        print("ERROR: [youtube:tab] x: The channel is not currently live", file=sys.stderr)
+        sys.exit(1)
+    """)
+    assert asyncio.run(r.resolve()).status is Status.NOT_LIVE
+
+
+def test_resolver_timeout(tmp_path):
+    r = _resolver(tmp_path, "time.sleep(10)", resolve_timeout=0.3)
+    result = asyncio.run(r.resolve())
+    assert result.status is Status.ERROR and "Zeit" in result.detail
+
+
+def test_resolver_missing_binary(tmp_path):
+    cfg = config.StreamConfig(ytdlp=str(tmp_path / "gibtsnicht"), network_check_host="")
+    assert asyncio.run(Resolver(cfg).resolve()).status is Status.ERROR
+
+
+# ---------------------------------------------------------------- CEC
+
+
+def feed_all(lines):
+    parser = MonitorParser()
+    items = []
+    for line in lines:
+        items.extend(parser.feed(line))
+    items.extend(parser.flush())
+    return items
+
+
+def test_monitor_parser_messages():
+    items = feed_all([
+        "Initial Event: State Change: PA: 1.0.0.0, LA mask: 0x0010, Conn Info: yes",
+        "Received from TV to all (0 to 15): ACTIVE_SOURCE (0x82):",
+        "\tphys-addr: 0.0.0.0",
+        "Transmitted by Playback Device 1 to TV (4 to 0): IMAGE_VIEW_ON (0x04)",
+        "Received from TV to all (0 to 15): ROUTING_CHANGE (0x80):",
+        "\torig-phys-addr: 1.0.0.0",
+        "\tnew-phys-addr: 2.0.0.0",
+        "Received from TV to all (0 to 15): STANDBY (0x36)",
+    ])
+    assert isinstance(items[0], PhysAddrEvent) and items[0].phys_addr == "1.0.0.0"
+    msgs = [i for i in items if isinstance(i, CecMessage)]
+    assert [m.opcode for m in msgs] == ["ACTIVE_SOURCE", "IMAGE_VIEW_ON", "ROUTING_CHANGE", "STANDBY"]
+    assert msgs[0].received and msgs[0].initiator == 0 and msgs[0].phys_addr() == "0.0.0.0"
+    assert not msgs[1].received
+    assert msgs[2].phys_addr("new-phys-addr") == "2.0.0.0"
+
+
+def test_parse_power():
+    assert parse_power("\t\tpwr-state: on (0x00)") == "on"
+    assert parse_power("pwr-state: standby (0x01)") == "standby"
+    assert parse_power("Timed out") is None
+
+
+def test_cec_source_lost_and_grace():
+    from kirchenstream.cec import CecController
+
+    async def scenario():
+        events = []
+        ctl = CecController(config.CecConfig(), lambda k, d: events.append(k))
+        ctl.available = True
+        ctl.phys_addr = "1.0.0.0"
+        ctl.session_active = True
+        reasserts = []
+
+        async def fake_assert():
+            reasserts.append(1)
+        ctl.assert_active_source = fake_assert
+
+        msg = CecMessage(True, 0, 15, "ACTIVE_SOURCE", {"phys-addr": "0.0.0.0"})
+        ctl._grace_until = float("inf")       # kurz nach dem Einschalten
+        ctl._handle(msg)
+        await asyncio.sleep(0)
+        assert events == [] and reasserts == [1]
+
+        ctl._grace_until = 0                  # später: Nutzer hat umgeschaltet
+        ctl._handle(msg)
+        assert events == ["source_lost"]
+
+        ctl._handle(CecMessage(True, 0, 15, "ACTIVE_SOURCE", {"phys-addr": "1.0.0.0"}))
+        ctl._handle(CecMessage(False, 4, 15, "ACTIVE_SOURCE", {"phys-addr": "2.0.0.0"}))
+        assert events == ["source_lost"]      # eigene Adresse / eigene Sendung: kein Ereignis
+
+        ctl._handle(CecMessage(True, 0, 15, "STANDBY"))
+        assert events == ["source_lost", "tv_standby"]
+
+        ctl.session_active = False            # außerhalb einer Sitzung nie reagieren
+        ctl._handle(msg)
+        ctl._handle(CecMessage(True, 0, 15, "STANDBY"))
+        assert events == ["source_lost", "tv_standby"]
+
+    asyncio.run(scenario())
+
+
+# ---------------------------------------------------------------- Tafeln
+
+
+def test_screens_fall_back_to_text_without_font(tmp_path):
+    cfg = config.ScreenConfig(font_bold=str(tmp_path / "x.ttf"), font_regular=str(tmp_path / "y.ttf"))
+    screens = Screens(cfg, tmp_path)
+    screens.prepare()
+    screen = screens.get("not_live")
+    assert screen.path is None
+    assert "keine Übertragung" in screen.text
+
+
+def test_screens_render_png(tmp_path):
+    pytest.importorskip("PIL")
+    cfg = config.ScreenConfig()
+    if not os.path.exists(cfg.font_bold):
+        pytest.skip("DejaVu-Schrift nicht installiert")
+    screens = Screens(cfg, tmp_path)
+    screens.prepare()
+    from PIL import Image
+    with Image.open(screens.get("wait").path) as img:
+        assert img.size == (1920, 1080)

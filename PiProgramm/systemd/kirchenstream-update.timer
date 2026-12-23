@@ -1,0 +1,12 @@
+[Unit]
+Description=Kirchenstream – yt-dlp und Deno täglich nachts aktualisieren
+
+[Timer]
+# YouTube ändert sich oft; ein veraltetes yt-dlp ist die häufigste Fehlerursache.
+OnCalendar=*-*-* 03:30
+RandomizedDelaySec=30min
+# War der Pi um diese Zeit aus, wird das Update nach dem Start nachgeholt.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

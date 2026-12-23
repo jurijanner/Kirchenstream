@@ -1,0 +1,64 @@
+# Kirchenstream – Konfiguration
+#
+# Auf dem Pi liegt diese Datei unter /etc/kirchenstream/config.toml.
+# Alle Werte sind optional: Was hier fehlt oder mit # auskommentiert ist,
+# bekommt den Standardwert. Nach einer Änderung den Dienst neu starten:
+#     sudo systemctl restart livestream-button
+# Prüfen, ob die Datei fehlerfrei ist:
+#     kirchenstream --check-config
+
+[stream]
+# YouTube-Kanal mit /live am Ende: zeigt immer auf den gerade laufenden Stream.
+url = "https://www.youtube.com/@StNikolaiLivestream/live"
+
+# NUR ZUM TESTEN: auch normale Videos abspielen. Dann bei url ein einzelnes
+# Video eintragen (z. B. einen alten Gottesdienst). Im Betrieb immer false!
+allow_vod = false
+
+# Maximale Wartezeit auf YouTube in Sekunden.
+# resolve_timeout = 60
+
+[player]
+# Bildausgabe und Hardware-Dekodierung. Ergebnis des Videotests eintragen.
+# vo = "gpu"               # oder "drm"
+# gpu_context = "drm"      # nur bei vo = "gpu"
+# hwdec = "v4l2m2m-copy"
+
+# Tonausgabe über HDMI. Verfügbare Geräte anzeigen: mpv --audio-device=help
+# audio_device = "alsa/sysdefault:CARD=vc4hdmi"
+# volume = 100
+
+# Weitere mpv-Optionen, z. B. ["--drm-device=/dev/dri/card1"]
+# extra_args = []
+
+[button]
+# gpio = 3              # BCM-Nummer (GPIO 3 = Pin 5)
+# lockout = 3.0         # Sekunden, in denen weitere Drücke ignoriert werden
+
+[cec]
+# enabled = true
+# osd_name = "Gottesdienst"   # Name des Eingangs im Fernseher-Menü (max. 14 Zeichen)
+
+# Was beim Beenden passiert:
+#   "standby"          Fernseher ausschalten
+#   "inactive_source"  nur den Eingang freigeben (Fernseher springt meist zurück)
+#   "none"             nichts tun
+# release_if_tv_was_off = "standby"
+# release_if_tv_was_on  = "inactive_source"
+
+# Pause zwischen Einschalten und Umschalten auf den Pi (Sekunden).
+# power_on_delay = 3.0
+
+[timing]
+# notice_duration = 30    # Tafel "Aktuell läuft keine Übertragung" (Sekunden)
+# ended_duration = 10     # Tafel "Die Übertragung ist beendet" (Sekunden)
+# reconnect_window = 120  # so lange nach einem Abbruch neu verbinden (Sekunden)
+
+[screens]
+# title_size = 100
+# text_size = 62
+
+# Eigene Texte (Überschrift, Untertitel). Mögliche Tafeln:
+# wait, not_live, no_network, error, ended, reconnect
+# [screens.texts]
+# not_live = ["Aktuell läuft keine Übertragung.", "Bitte versuchen Sie es später noch einmal."]

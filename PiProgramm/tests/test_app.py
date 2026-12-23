@@ -1,0 +1,250 @@
+"""Tests der Ablaufsteuerung mit nachgebildeter Hardware."""
+
+import asyncio
+
+from fakes import LIVE, NO_NETWORK, NOT_LIVE, FakeCec, FakePlayer, FakeResolver
+
+from kirchenstream.app import App, State
+from kirchenstream.config import Config
+from kirchenstream.screens import Screens
+
+
+def make_app(tmp_path, resolver, cec=None, **timing):
+    cfg = Config()
+    cfg.button.lockout = 0
+    cfg.timing.notice_duration = 0.05
+    cfg.timing.ended_duration = 0.05
+    cfg.timing.reconnect_interval = 0.01
+    cfg.timing.reconnect_window = 0.2
+    for key, value in timing.items():
+        setattr(cfg.timing, key, value)
+    player = FakePlayer()
+    cec = cec or FakeCec()
+    app = App(cfg, player, cec, resolver, Screens(cfg.screens, tmp_path))
+    return app, player, cec
+
+
+async def until(predicate, timeout=2.0):
+    deadline = asyncio.get_running_loop().time() + timeout
+    while not predicate():
+        if asyncio.get_running_loop().time() > deadline:
+            raise AssertionError("Bedingung nicht erreicht")
+        await asyncio.sleep(0.005)
+
+
+def test_not_live_shows_notice_and_puts_tv_to_standby(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(NOT_LIVE))
+        app.press()
+        await app.session_task
+        assert player.screens == ["wait", "not_live"]
+        assert player.played == []
+        assert cec.calls == ["tv_power", "power_on", "release:off"]
+        assert app.state is State.IDLE
+        assert not player.running
+
+    asyncio.run(scenario())
+
+
+def test_live_plays_and_second_press_stops(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE), cec=FakeCec(power="standby"))
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        assert player.played == [LIVE.target.url]
+        cec.power = "on"  # TV ist inzwischen an und zeigt den Pi
+        app.press()
+        await app.session_task
+        assert "query" in cec.calls
+        assert cec.calls[-1] == "release:off"  # vorher aus → Standby
+        assert app.state is State.IDLE
+
+    asyncio.run(scenario())
+
+
+def test_tv_was_on_is_remembered_for_release(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(NOT_LIVE), cec=FakeCec(power="on"))
+        app.press()
+        await app.session_task
+        assert cec.calls[-1] == "release:on"
+
+    asyncio.run(scenario())
+
+
+def test_user_switches_to_satellite_stops_without_touching_tv(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE))
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        app.on_cec_event("source_lost", {"phys_addr": "0.0.0.0"})
+        await app.session_task
+        assert cec.calls[-1] == "end_session"
+        assert not any(c.startswith("release") for c in cec.calls)
+        assert not player.running
+
+    asyncio.run(scenario())
+
+
+def test_tv_switched_off_by_remote_during_notice(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(NOT_LIVE), notice_duration=5)
+        app.press()
+        await until(lambda: app.state is State.NOTICE)
+        app.on_cec_event("tv_standby", {})
+        await app.session_task
+        assert cec.calls[-1] == "end_session"
+
+    asyncio.run(scenario())
+
+
+def test_press_during_notice_ends_early(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(NOT_LIVE), notice_duration=5)
+        app.press()
+        await until(lambda: app.state is State.NOTICE)
+        app.press()
+        await asyncio.wait_for(app.session_task, 1)
+        assert cec.calls[-1] == "release:off"
+
+    asyncio.run(scenario())
+
+
+def test_presses_during_start_are_ignored(tmp_path):
+    async def scenario():
+        resolver = FakeResolver(NOT_LIVE, delay=0.1)
+        app, player, cec = make_app(tmp_path, resolver)
+        app.press()
+        first = app.session_task
+        await until(lambda: app.state is State.STARTING)
+        app.press()
+        app.press()
+        assert app.session_task is first
+        await first
+        assert resolver.calls == 1
+
+    asyncio.run(scenario())
+
+
+def test_lockout_blocks_double_press(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE))
+        app.cfg.button.lockout = 10
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        app.press()  # innerhalb der Sperrzeit
+        await asyncio.sleep(0.05)
+        assert app.state is State.PLAYING
+        app.on_cec_event("source_lost", {})
+        await app.session_task
+
+    asyncio.run(scenario())
+
+
+def test_stream_end_shows_ended_screen(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE, NOT_LIVE))
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        player.end("eof")
+        await app.session_task
+        assert player.screens == ["wait", "reconnect", "ended"]
+        assert cec.calls[-1] == "release:off"
+
+    asyncio.run(scenario())
+
+
+def test_stream_interruption_reconnects(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE, NO_NETWORK, LIVE))
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        player.end("error")
+        await until(lambda: len(player.played) == 2)
+        await until(lambda: app.state is State.PLAYING)
+        assert "reconnect" in player.screens
+        cec.power = "on"
+        app.press()
+        await app.session_task
+
+    asyncio.run(scenario())
+
+
+def test_reconnect_gives_up_after_window(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE, NO_NETWORK))
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        player.end("stall")
+        await app.session_task
+        assert player.screens[-1] == "no_network"
+        assert cec.calls[-1] == "release:off"
+
+    asyncio.run(scenario())
+
+
+def test_press_while_tv_off_switches_tv_back_on(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE), cec=FakeCec(power="standby"))
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        app.press()  # TV wurde mit der Fernbedienung ausgeschaltet, ohne CEC-Meldung
+        await until(lambda: cec.calls.count("power_on") == 2)
+        assert app.state is State.PLAYING
+        app.on_cec_event("source_lost", {})
+        await app.session_task
+
+    asyncio.run(scenario())
+
+
+def test_press_while_tv_shows_other_source_switches_back(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE), cec=FakeCec(power="on"))
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        cec.active_source = "0.0.0.0"  # TV meldet: Sat-Tuner aktiv
+        app.press()
+        await until(lambda: "assert" in cec.calls)
+        assert app.state is State.PLAYING
+        app.on_cec_event("source_lost", {})
+        await app.session_task
+
+    asyncio.run(scenario())
+
+
+def test_works_without_cec(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE), cec=FakeCec(available=False))
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        app.press()
+        await app.session_task
+        assert "query" not in cec.calls  # ohne CEC: Druck beendet direkt
+        assert app.state is State.IDLE
+
+    asyncio.run(scenario())
+
+
+def test_shutdown_during_playback_leaves_tv_alone(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE))
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        await app.shutdown()
+        assert not any(c.startswith("release") for c in cec.calls)
+        assert not player.running
+
+    asyncio.run(scenario())
+
+
+def test_press_when_tv_does_not_answer_stops(tmp_path):
+    async def scenario():
+        app, player, cec = make_app(tmp_path, FakeResolver(LIVE), cec=FakeCec(power=None))
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        app.press()
+        await app.session_task
+        assert "query" not in cec.calls
+        assert app.state is State.IDLE
+
+    asyncio.run(scenario())

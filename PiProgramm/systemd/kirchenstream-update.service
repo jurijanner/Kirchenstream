@@ -1,0 +1,9 @@
+[Unit]
+Description=Kirchenstream – yt-dlp und Deno aktualisieren
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kirchenstream/update-tools.sh
+Nice=10
