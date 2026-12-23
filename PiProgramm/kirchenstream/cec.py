@@ -381,7 +381,7 @@ class CecController:
 
     # ------------------------------------------------------------------ Abfragen
 
-    async def tv_power(self) -> str | None:
+    async def tv_power(self, quiet: bool = False) -> str | None:
         """Fragt den Ein/Aus-Zustand des Fernsehers ab: on, standby, to_on, to_standby oder None."""
         if not self.available:
             return None
@@ -394,7 +394,7 @@ class CecController:
         state = parse_power(out)
         if state is None and msg is not None:
             state = parse_power("pwr-state: " + msg.params.get("pwr-state", ""))
-        log.info("Fernseher-Zustand: %s", state or "unbekannt")
+        log.log(logging.DEBUG if quiet else logging.INFO, "Fernseher-Zustand: %s", state or "unbekannt")
         return state
 
     async def query_active_source(self, timeout: float = 2.0) -> str | None:
@@ -427,11 +427,19 @@ class CecController:
         await self._run("-t", str(BROADCAST), "--active-source", f"phys-addr={self.phys_addr}")
         self._we_are_active = True
 
-    async def power_on_and_select(self) -> None:
-        """Schaltet den Fernseher ein und wählt den Pi als Quelle (One Touch Play)."""
+    async def power_on_and_select(self, initial_power: str | None = None) -> None:
+        """Schaltet den Fernseher ein und wählt den Pi als Quelle (One Touch Play).
+
+        initial_power: Zustand vor dem Einschalten. War er "standby", wird gewartet,
+        bis der Fernseher wirklich an ist – während des Hochfahrens trennen manche
+        Geräte kurz die HDMI-Verbindung, das darf nicht als "ausgeschaltet" gelten.
+        """
         if not self.available:
             return
         self.session_active = True
+        booting = initial_power in ("standby", "to_on", "to_standby")
+        self._grace_until = time.monotonic() + self.cfg.grace_period + (
+            self.cfg.boot_timeout if booting else self.cfg.pa_wait)
         await self.refresh_phys_addr()
         if self.phys_addr_valid:
             await self._run("-t", str(TV), "--image-view-on")
@@ -441,6 +449,8 @@ class CecController:
             log.warning("HDMI-Adresse ungültig – versuche Einschalten als unregistriertes Gerät")
             await self._run("--from", str(BROADCAST), "-t", str(TV), "--image-view-on")
         await asyncio.sleep(self.cfg.power_on_delay)
+        if booting:
+            await self._wait_until_on()
         # Viele Fernseher trennen beim Hochfahren kurz die HDMI-Verbindung (Adresse
         # f.f.f.f). Erst wenn sie wieder gültig ist, kann der Pi als Quelle gewählt werden.
         self._grace_until = time.monotonic() + self.cfg.grace_period + self.cfg.pa_wait
@@ -455,6 +465,17 @@ class CecController:
         await self.assert_active_source()
         self._grace_until = time.monotonic() + self.cfg.grace_period
         self._spawn(self._reassert_later(5.0))
+
+    async def _wait_until_on(self) -> None:
+        log.info("Warte, bis der Fernseher hochgefahren ist …")
+        start = time.monotonic()
+        while time.monotonic() - start < self.cfg.boot_timeout:
+            if await self.tv_power(quiet=True) == "on":
+                log.info("Fernseher ist an (nach %.0f s)", time.monotonic() - start + self.cfg.power_on_delay)
+                return
+            await asyncio.sleep(2)
+        log.warning("Fernseher meldet nach %.0f s nicht \"an\" – mache trotzdem weiter",
+                    self.cfg.boot_timeout)
 
     async def _reassert_later(self, delay: float) -> None:
         # Manche Fernseher ignorieren die Quellwahl, solange sie noch hochfahren.

@@ -151,7 +151,7 @@ class App:
                     return
                 if power in ("standby", "to_standby"):
                     log.info("Fernseher ist aus – schalte wieder ein, Wiedergabe läuft weiter")
-                    await self.cec.power_on_and_select()
+                    await self.cec.power_on_and_select(power)
                     return
                 if not self.cfg.cec.smart_press_query:
                     session.stop_requested.set()
@@ -214,8 +214,11 @@ class App:
         try:
             async def switch_tv_on() -> None:
                 # Erst merken, ob der Fernseher schon an war, dann einschalten.
-                session.tv_was_on = (await self.cec.tv_power()) == "on"
-                await self.cec.power_on_and_select()
+                power = await self.cec.tv_power()
+                session.tv_was_on = power == "on"
+                # Bei Standby wird gewartet, bis der Fernseher ganz an ist (Metz: ca. 30 s).
+                # Tafel und Stream kommen erst danach, damit nichts "ins Leere" läuft.
+                await self.cec.power_on_and_select(power)
 
             results = await asyncio.gather(self._open_player(), switch_tv_on(), return_exceptions=True)
             for result in results:

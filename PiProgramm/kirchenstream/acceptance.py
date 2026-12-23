@@ -342,10 +342,11 @@ class Abnahme:
 
         # B2 Einschalten
         print()
-        print("  B2  Der Pi schaltet jetzt den Fernseher ein und wählt seinen Eingang …")
+        print("  B2  Der Pi schaltet jetzt den Fernseher ein und wählt seinen Eingang")
+        print("      (manche Fernseher brauchen dafür bis zu 30 s) …")
         await self.show_test_screen()
         t0 = time.monotonic()
-        await cec.power_on_and_select()
+        await cec.power_on_and_select(power)
         for _ in range(20):
             if await cec.tv_power() == "on":
                 break
@@ -445,8 +446,8 @@ class Abnahme:
 
         # B9 Standby per Fernbedienung erkennen
         print()
-        print("  B9  Der Pi schaltet den Fernseher wieder ein …")
-        await cec.power_on_and_select()
+        print("  B9  Der Pi schaltet den Fernseher wieder ein (das kann bis zu 30 s dauern) …")
+        await cec.power_on_and_select(await cec.tv_power())
         await asyncio.sleep(3)
         print("      Schalten Sie ihn jetzt mit der Fernbedienung in den Standby.")
         self._arm()
@@ -526,7 +527,8 @@ class Abnahme:
         await asyncio.sleep(5)
         print()
         print("  Der Fernseher sollte jetzt im Standby sein.")
-        print("  1. Drücken Sie den Taster am Gehäuse: Fernseher geht an, Tafel bzw. Gottesdienst erscheint.")
+        print("  1. Drücken Sie den Taster am Gehäuse: Fernseher geht an (kann ca. 30 s dauern),")
+        print("     danach erscheint die Tafel bzw. der Gottesdienst.")
         print("  2. Warten Sie, bis die Tafel verschwindet, oder drücken Sie nach einigen Sekunden erneut.")
         print("  Das Protokoll läuft hier mit:")
         lines: list[str] = []

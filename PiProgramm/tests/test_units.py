@@ -445,3 +445,43 @@ def test_apply_changes_with_backup_and_validation(tmp_path):
     with pytest.raises(Exception):
         apply_changes(path, {("cec", "release_if_tv_was_on"): '"quatsch"'})
     assert config.load(path).cec.release_if_tv_was_on == "standby"  # unverändert
+
+
+def test_power_on_waits_for_slow_tv_and_ignores_hdmi_drop():
+    """Metz: braucht ~30 s zum Hochfahren und trennt dabei kurz die HDMI-Verbindung."""
+    from kirchenstream.cec import CecController
+
+    async def scenario():
+        events = []
+        cfg = config.CecConfig(power_on_delay=0, grace_period=0.1, hpd_lost_delay=0.1, boot_timeout=5)
+        ctl = CecController(cfg, lambda k, d: events.append(k))
+        ctl.available = True
+        ctl.phys_addr = "4.0.0.0"
+        states = iter(["to_on", "to_on", "on"])
+        sent = []
+
+        async def fake_run(*args):
+            sent.append(args)
+            return 0, ""
+
+        async def fake_power(quiet=False):
+            ctl._handle(PhysAddrEvent("f.f.f.f"))  # HDMI weg während des Hochfahrens
+            await asyncio.sleep(0.2)
+            state = next(states)
+            if state == "on":
+                ctl._handle(PhysAddrEvent("4.0.0.0"))
+            return state
+
+        async def fake_refresh():
+            pass
+
+        ctl._run = fake_run
+        ctl.tv_power = fake_power
+        ctl.refresh_phys_addr = fake_refresh
+        ctl._reassert_later = lambda delay: asyncio.sleep(0)
+        await ctl.power_on_and_select("standby")
+        assert events == []  # Hochfahren ist kein "ausgeschaltet"
+        assert any("--active-source" in a for a in sent)  # erst danach Quelle gewählt
+        await ctl.close()
+
+    asyncio.run(scenario())

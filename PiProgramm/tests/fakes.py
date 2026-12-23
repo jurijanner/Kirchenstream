@@ -63,7 +63,7 @@ class FakeCec:
         self.calls.append("tv_power")
         return self.power if self.available else None
 
-    async def power_on_and_select(self):
+    async def power_on_and_select(self, initial_power=None):
         self.calls.append("power_on")
 
     async def assert_active_source(self):

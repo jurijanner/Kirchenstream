@@ -146,6 +146,9 @@ class CecConfig:
     hpd_lost_delay: float = 5.0
     # So lange nach dem Einschalten auf eine gültige HDMI-Adresse warten (Sekunden).
     pa_wait: float = 20.0
+    # So lange darf der Fernseher zum Hochfahren aus dem Standby brauchen (Sekunden).
+    # Der Metz Lunis braucht knapp 30 s. Erst danach erscheint die Tafel bzw. der Stream.
+    boot_timeout: float = 60.0
     command_timeout: float = 5.0
 
 
