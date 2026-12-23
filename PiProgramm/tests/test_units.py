@@ -267,3 +267,38 @@ def test_cec_monitor_reads_block_buffered_output(tmp_path):
         assert events and events[0][0] == "source_lost"
 
     asyncio.run(scenario())
+
+
+def test_cec_hdmi_address_drop():
+    """Panasonic: Beim Aus-/Einschalten fällt die Adresse kurz weg (f.f.f.f)."""
+    from kirchenstream.cec import CecController
+
+    async def scenario():
+        events = []
+        cfg = config.CecConfig(hpd_lost_delay=0.2)
+        ctl = CecController(cfg, lambda k, d: events.append(k))
+        ctl.available = True
+        ctl.session_active = True
+        reasserts = []
+
+        async def fake_assert():
+            reasserts.append(1)
+        ctl.assert_active_source = fake_assert
+
+        ctl._handle(PhysAddrEvent("1.0.0.0"))
+        ctl._handle(PhysAddrEvent("f.f.f.f"))
+        # Fernseher schaltet auf unseren Eingang, während die Adresse noch fehlt
+        ctl._handle(CecMessage(True, 0, 15, "ROUTING_CHANGE",
+                               {"orig-phys-addr": "0.0.0.0", "new-phys-addr": "1.0.0.0"}))
+        ctl._handle(CecMessage(True, 0, 15, "SET_STREAM_PATH", {"phys-addr": "1.0.0.0"}))
+        ctl._handle(PhysAddrEvent("1.0.0.0"))  # kurz darauf wieder da
+        await asyncio.sleep(0.4)
+        assert "source_lost" not in events and "tv_standby" not in events
+        assert reasserts  # SET_STREAM_PATH an uns wird bestätigt
+
+        ctl._handle(PhysAddrEvent("f.f.f.f"))  # bleibt weg: Fernseher aus
+        await asyncio.sleep(0.6)
+        assert events == ["tv_standby"]
+        await ctl.close()
+
+    asyncio.run(scenario())

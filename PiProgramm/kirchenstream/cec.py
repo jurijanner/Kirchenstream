@@ -145,6 +145,11 @@ class CecController:
         self._we_are_active = False
         self._grace_until = 0.0
         self._querying = False  # eigene Abfrage läuft: Antworten sind kein Umschalten
+        # Letzte gültige Adresse: Beim Ein-/Ausschalten des Fernsehers fällt die
+        # Adresse kurz weg (f.f.f.f), Meldungen an "uns" sollen trotzdem erkannt werden.
+        self._last_valid_pa: str | None = None
+        self._pa_valid = asyncio.Event()
+        self._pa_invalid_since: float | None = None
         self._lock = asyncio.Lock()
         self._monitor_task: asyncio.Task | None = None
         self._side_tasks: set[asyncio.Task] = set()
@@ -207,13 +212,40 @@ class CecController:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
 
+    def _set_pa(self, pa: str) -> None:
+        if pa != self.phys_addr:
+            log.info("Physische HDMI-Adresse: %s → %s", self.phys_addr or "unbekannt", pa)
+        self.phys_addr = pa
+        if pa != INVALID_PA:
+            self._last_valid_pa = pa
+            self._pa_invalid_since = None
+            self._pa_valid.set()
+        else:
+            self._pa_valid.clear()
+            if self._pa_invalid_since is None:
+                self._pa_invalid_since = time.monotonic()
+                if self.session_active:
+                    self._spawn(self._watch_hpd_lost())
+
+    def _our_pa(self) -> str | None:
+        return self.phys_addr if self.phys_addr_valid else self._last_valid_pa
+
+    async def _watch_hpd_lost(self) -> None:
+        """Adresse bleibt weg = Fernseher wurde ausgeschaltet (viele senden kein "Standby")."""
+        while self.session_active and self._pa_invalid_since is not None:
+            start = max(self._pa_invalid_since, self._grace_until)
+            if time.monotonic() - start >= self.cfg.hpd_lost_delay:
+                log.info("HDMI-Verbindung seit %.0f s weg – Fernseher ist vermutlich aus",
+                         self.cfg.hpd_lost_delay)
+                self._we_are_active = False
+                self.on_event("tv_standby", {"reason": "hdmi"})
+                return
+            await asyncio.sleep(0.5)
+
     def _update_pa_from_info(self, text: str) -> None:
         match = INFO_PA_RE.search(text)
         if match:
-            pa = match.group(1).lower()
-            if pa != self.phys_addr:
-                log.info("Physische HDMI-Adresse: %s", pa)
-            self.phys_addr = pa
+            self._set_pa(match.group(1).lower())
 
     async def refresh_phys_addr(self) -> None:
         rc, out = await self._run()
@@ -280,15 +312,14 @@ class CecController:
 
     def _handle(self, item: CecMessage | PhysAddrEvent) -> None:
         if isinstance(item, PhysAddrEvent):
-            if item.phys_addr != self.phys_addr:
-                log.info("Physische HDMI-Adresse geändert: %s → %s", self.phys_addr, item.phys_addr)
-                self.phys_addr = item.phys_addr
+            self._set_pa(item.phys_addr)
             return
         msg = item
         if not msg.received:
             return
-        log.info("CEC empfangen: %s von %d an %d %s", msg.opcode, msg.initiator, msg.destination,
-                 msg.params or "")
+        level = logging.DEBUG if msg.opcode.startswith("VENDOR_") else logging.INFO
+        log.log(level, "CEC empfangen: %s von %d an %d %s", msg.opcode, msg.initiator, msg.destination,
+                msg.params or "")
         for predicate, fut in list(self._waiters):
             if not fut.done() and predicate(msg):
                 fut.set_result(msg)
@@ -307,7 +338,7 @@ class CecController:
                 return
             if op == "ACTIVE_SOURCE" and self._querying:
                 return  # Antwort auf unsere eigene Abfrage, wird dort ausgewertet
-            if self.phys_addr_valid and pa == self.phys_addr:
+            if pa == self._our_pa():
                 if op == "SET_STREAM_PATH":  # Fernseher wählt uns aus: bestätigen
                     self._spawn(self.assert_active_source())
                 return
@@ -406,6 +437,17 @@ class CecController:
             log.warning("HDMI-Adresse ungültig – versuche Einschalten als unregistriertes Gerät")
             await self._run("--from", str(BROADCAST), "-t", str(TV), "--image-view-on")
         await asyncio.sleep(self.cfg.power_on_delay)
+        # Viele Fernseher trennen beim Hochfahren kurz die HDMI-Verbindung (Adresse
+        # f.f.f.f). Erst wenn sie wieder gültig ist, kann der Pi als Quelle gewählt werden.
+        self._grace_until = time.monotonic() + self.cfg.grace_period + self.cfg.pa_wait
+        if not self.phys_addr_valid:
+            await self.refresh_phys_addr()
+        if not self.phys_addr_valid:
+            log.info("Warte auf HDMI-Verbindung zum Fernseher …")
+            try:
+                await asyncio.wait_for(self._pa_valid.wait(), timeout=self.cfg.pa_wait)
+            except asyncio.TimeoutError:
+                await self.refresh_phys_addr()
         await self.assert_active_source()
         self._grace_until = time.monotonic() + self.cfg.grace_period
         self._spawn(self._reassert_later(5.0))

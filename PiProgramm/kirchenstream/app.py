@@ -147,6 +147,9 @@ class App:
                     log.info("Fernseher ist aus – schalte wieder ein, Wiedergabe läuft weiter")
                     await self.cec.power_on_and_select()
                     return
+                if not self.cfg.cec.smart_press_query:
+                    session.stop_requested.set()
+                    return
                 other = await self.cec.query_active_source()
                 if self._session is not session or self._state is not State.PLAYING:
                     return

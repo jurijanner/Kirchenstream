@@ -55,7 +55,7 @@ def test_live_plays_and_second_press_stops(tmp_path):
         cec.power = "on"  # TV ist inzwischen an und zeigt den Pi
         app.press()
         await app.session_task
-        assert "query" in cec.calls
+        assert "query" not in cec.calls  # Standard: Druck beendet ohne Nachfrage
         assert cec.calls[-1] == "release:off"  # vorher aus → Standby
         assert app.state is State.IDLE
 
@@ -200,6 +200,7 @@ def test_press_while_tv_off_switches_tv_back_on(tmp_path):
 def test_press_while_tv_shows_other_source_switches_back(tmp_path):
     async def scenario():
         app, player, cec = make_app(tmp_path, FakeResolver(LIVE), cec=FakeCec(power="on"))
+        app.cfg.cec.smart_press_query = True
         app.press()
         await until(lambda: app.state is State.PLAYING)
         cec.active_source = "0.0.0.0"  # TV meldet: Sat-Tuner aktiv
