@@ -448,16 +448,16 @@ def test_apply_changes_with_backup_and_validation(tmp_path):
 
 
 def test_power_on_waits_for_slow_tv_and_ignores_hdmi_drop():
-    """Metz: braucht ~30 s zum Hochfahren und trennt dabei kurz die HDMI-Verbindung."""
+    """Metz: fährt lange hoch, trennt dabei kurz HDMI und antwortet danach nicht mit "on"."""
     from kirchenstream.cec import CecController
 
     async def scenario():
         events = []
-        cfg = config.CecConfig(power_on_delay=0, grace_period=0.1, hpd_lost_delay=0.1, boot_timeout=5)
+        cfg = config.CecConfig(power_on_delay=0, grace_period=0.1, hpd_lost_delay=0.1, boot_timeout=8)
         ctl = CecController(cfg, lambda k, d: events.append(k))
         ctl.available = True
         ctl.phys_addr = "4.0.0.0"
-        states = iter(["to_on", "to_on", "on"])
+        ctl._pa_valid.set()
         sent = []
 
         async def fake_run(*args):
@@ -465,23 +465,30 @@ def test_power_on_waits_for_slow_tv_and_ignores_hdmi_drop():
             return 0, ""
 
         async def fake_power(quiet=False):
-            ctl._handle(PhysAddrEvent("f.f.f.f"))  # HDMI weg während des Hochfahrens
-            await asyncio.sleep(0.2)
-            state = next(states)
-            if state == "on":
-                ctl._handle(PhysAddrEvent("4.0.0.0"))
-            return state
+            return "to_on"  # Metz meldet nie "on" (wie im Protokoll)
 
         async def fake_refresh():
             pass
+
+        async def hdmi_drop():
+            await asyncio.sleep(0.3)
+            ctl._handle(PhysAddrEvent("f.f.f.f"))
+            await asyncio.sleep(0.5)
+            ctl._handle(PhysAddrEvent("4.0.0.0"))
 
         ctl._run = fake_run
         ctl.tv_power = fake_power
         ctl.refresh_phys_addr = fake_refresh
         ctl._reassert_later = lambda delay: asyncio.sleep(0)
+        drop = asyncio.create_task(hdmi_drop())
+        started = asyncio.get_running_loop().time()
         await ctl.power_on_and_select("standby")
+        elapsed = asyncio.get_running_loop().time() - started
+        await drop
+        assert elapsed < 5  # nicht bis zum Zeitlimit gewartet
         assert events == []  # Hochfahren ist kein "ausgeschaltet"
-        assert any("--active-source" in a for a in sent)  # erst danach Quelle gewählt
+        assert any("--active-source" in a for a in sent)  # danach Quelle gewählt
+        assert ctl.take_hdmi_reconnected() is True
         await ctl.close()
 
     asyncio.run(scenario())

@@ -52,6 +52,14 @@ class FakeCec:
         self.power = power
         self.active_source = None
         self.calls: list[str] = []
+        self.hdmi_reconnected = False
+
+    def take_hdmi_reconnected(self):
+        value, self.hdmi_reconnected = self.hdmi_reconnected, False
+        return value
+
+    def schedule_reassert(self, delay=5.0):
+        self.calls.append("reassert_later")
 
     async def start(self):
         self.calls.append("start")

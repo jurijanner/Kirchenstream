@@ -152,6 +152,11 @@ class CecController:
         self._last_valid_pa: str | None = None
         self._pa_valid = asyncio.Event()
         self._pa_invalid_since: float | None = None
+        self._pa_valid_since = 0.0
+        self._last_power_on = 0.0        # Zeitpunkt der letzten Meldung "an" vom Fernseher
+        self._booting = False
+        # HDMI war während des Hochfahrens kurz weg: Bildausgabe sollte neu starten
+        self.hdmi_reconnected = False
         self._lock = asyncio.Lock()
         self._monitor_task: asyncio.Task | None = None
         self._side_tasks: set[asyncio.Task] = set()
@@ -219,6 +224,10 @@ class CecController:
             log.info("Physische HDMI-Adresse: %s → %s", self.phys_addr or "unbekannt", pa)
         self.phys_addr = pa
         if pa != INVALID_PA:
+            if self._pa_invalid_since is not None and self._booting:
+                self.hdmi_reconnected = True
+            if self._pa_invalid_since is not None or not self._pa_valid.is_set():
+                self._pa_valid_since = time.monotonic()
             self._last_valid_pa = pa
             self._pa_invalid_since = None
             self._pa_valid.set()
@@ -329,6 +338,9 @@ class CecController:
                 fut.set_result(msg)
 
         op = msg.opcode
+        if op == "REPORT_POWER_STATUS" and msg.initiator == TV and \
+                parse_power("pwr-state: " + msg.params.get("pwr-state", "")) == "on":
+            self._last_power_on = time.monotonic()
         if op == "STANDBY":
             if self.session_active:
                 self._we_are_active = False
@@ -476,15 +488,45 @@ class CecController:
         self._spawn(self._reassert_later(5.0))
 
     async def _wait_until_on(self) -> None:
+        """Wartet, bis der Fernseher hochgefahren ist.
+
+        Als "an" gilt: Er meldet "on" (auf Nachfrage oder von selbst), oder die
+        HDMI-Verbindung war beim Hochfahren weg und steht seit 2 s wieder
+        (Metz: antwortet danach eine Weile nicht auf Nachfragen).
+        """
         log.info("Warte, bis der Fernseher hochgefahren ist …")
         start = time.monotonic()
-        while time.monotonic() - start < self.cfg.boot_timeout:
-            if await self.tv_power(quiet=True) == "on":
-                log.info("Fernseher ist an (nach %.0f s)", time.monotonic() - start + self.cfg.power_on_delay)
+        self._booting = True
+        self.hdmi_reconnected = False
+        try:
+            while time.monotonic() - start < self.cfg.boot_timeout:
+                if self._last_power_on > start:
+                    reason = "meldet \"an\""
+                    break
+                if (self.hdmi_reconnected and self.phys_addr_valid
+                        and time.monotonic() - self._pa_valid_since >= 2):
+                    reason = "HDMI-Verbindung wieder da"
+                    break
+                if self.phys_addr_valid and await self.tv_power(quiet=True) == "on":
+                    reason = "meldet \"an\""
+                    break
+                await asyncio.sleep(1)
+            else:
+                log.warning("Fernseher meldet nach %.0f s nicht \"an\" – mache trotzdem weiter",
+                            self.cfg.boot_timeout)
                 return
-            await asyncio.sleep(2)
-        log.warning("Fernseher meldet nach %.0f s nicht \"an\" – mache trotzdem weiter",
-                    self.cfg.boot_timeout)
+            log.info("Fernseher ist an (%s, nach %.0f s)", reason,
+                     time.monotonic() - start + self.cfg.power_on_delay)
+        finally:
+            self._booting = False
+
+    def take_hdmi_reconnected(self) -> bool:
+        """True, wenn die HDMI-Verbindung beim Einschalten weg war (einmalig abfragen)."""
+        value, self.hdmi_reconnected = self.hdmi_reconnected, False
+        return value
+
+    def schedule_reassert(self, delay: float = 5.0) -> None:
+        self._spawn(self._reassert_later(delay))
 
     async def _reassert_later(self, delay: float) -> None:
         # Manche Fernseher ignorieren die Quellwahl, solange sie noch hochfahren.

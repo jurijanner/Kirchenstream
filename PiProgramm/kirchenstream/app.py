@@ -224,6 +224,15 @@ class App:
             for result in results:
                 if isinstance(result, BaseException):
                     raise result
+            if self.cec.take_hdmi_reconnected():
+                # Die HDMI-Verbindung war beim Hochfahren weg. Danach liefert der Pi oft
+                # kein Bild mehr, und der Fernseher bleibt auf seinem Programm. Deshalb
+                # die Bildausgabe neu starten und den Pi-Eingang erneut wählen.
+                log.info("HDMI-Verbindung war beim Einschalten weg – starte Bildausgabe neu")
+                await self.player.stop()
+                await self._open_player()
+                await self.cec.assert_active_source()
+                self.cec.schedule_reassert(5.0)
             outcome, result = await self._wait(session, resolve_task)
             if outcome is Outcome.ABORTED:
                 release = False

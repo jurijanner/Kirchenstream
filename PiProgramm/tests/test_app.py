@@ -340,3 +340,18 @@ def test_upcoming_from_live_url_is_used_directly(tmp_path):
         assert player.screens[-1] == "not_live_next"
 
     asyncio.run(scenario())
+
+
+def test_output_restarted_when_hdmi_dropped_during_boot(tmp_path):
+    """Metz: HDMI fällt beim Hochfahren weg – danach Bildausgabe neu starten und Eingang wählen."""
+    async def scenario():
+        cec = FakeCec(power="standby")
+        cec.hdmi_reconnected = True
+        app, player, cec = make_app(tmp_path, FakeResolver(NOT_LIVE), cec=cec)
+        app.press()
+        await app.session_task
+        assert player.starts == 2  # Bildausgabe neu gestartet
+        assert player.screens[:2] == ["wait", "wait"]
+        assert cec.calls[:4] == ["tv_power", "power_on", "assert", "reassert_later"]
+
+    asyncio.run(scenario())
