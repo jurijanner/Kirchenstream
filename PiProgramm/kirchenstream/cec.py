@@ -42,6 +42,12 @@ POWER_STATES = {"0": "on", "1": "standby", "2": "to_on", "3": "to_standby"}
 
 TV = 0
 BROADCAST = 15
+# Meldungen des Fernsehers, die er nur im eingeschalteten Zustand schickt
+TV_ON_OPCODES = {
+    "ACTIVE_SOURCE", "ROUTING_CHANGE", "SET_STREAM_PATH", "REQUEST_ACTIVE_SOURCE",
+    "GIVE_OSD_NAME", "GIVE_DEVICE_VENDOR_ID", "GET_CEC_VERSION", "MENU_REQUEST",
+    "USER_CONTROL_PRESSED", "USER_CONTROL_RELEASED",
+}
 
 
 @dataclass
@@ -155,6 +161,9 @@ class CecController:
         self._pa_valid_since = 0.0
         self._last_power_on = 0.0        # Zeitpunkt der letzten Meldung "an" vom Fernseher
         self._booting = False
+        # Letzter bekannter Zustand des Fernsehers aus seinen eigenen Meldungen. Hilft,
+        # wenn er auf die Zustandsabfrage nicht antwortet (Metz nach dem Hochfahren).
+        self._power_hint: str | None = None
         # HDMI war während des Hochfahrens kurz weg: Bildausgabe sollte neu starten
         self.hdmi_reconnected = False
         self._lock = asyncio.Lock()
@@ -233,6 +242,7 @@ class CecController:
             self._pa_valid.set()
         else:
             self._pa_valid.clear()
+            self._power_hint = "standby"  # HDMI weg: Fernseher aus oder fährt hoch
             if self._pa_invalid_since is None:
                 self._pa_invalid_since = time.monotonic()
                 if self.session_active:
@@ -338,9 +348,17 @@ class CecController:
                 fut.set_result(msg)
 
         op = msg.opcode
-        if op == "REPORT_POWER_STATUS" and msg.initiator == TV and \
-                parse_power("pwr-state: " + msg.params.get("pwr-state", "")) == "on":
-            self._last_power_on = time.monotonic()
+        if msg.initiator == TV:
+            if op == "REPORT_POWER_STATUS":
+                state = parse_power("pwr-state: " + msg.params.get("pwr-state", ""))
+                if state:
+                    self._power_hint = state
+                if state == "on":
+                    self._last_power_on = time.monotonic()
+            elif op == "STANDBY":
+                self._power_hint = "standby"
+            elif op in TV_ON_OPCODES:
+                self._power_hint = "on"  # solche Meldungen schickt nur ein eingeschalteter Fernseher
         if op == "STANDBY":
             if self.session_active:
                 self._we_are_active = False
@@ -415,6 +433,11 @@ class CecController:
                 state = parse_power("pwr-state: " + msg.params.get("pwr-state", ""))
             if state is not None or quiet:
                 break
+        if state is not None:
+            self._power_hint = state
+        elif not quiet and self._power_hint is not None:
+            log.info("Fernseher antwortet nicht – letzter bekannter Zustand: %s", self._power_hint)
+            return self._power_hint
         log.log(logging.DEBUG if quiet else logging.INFO, "Fernseher-Zustand: %s", state or "unbekannt")
         return state
 

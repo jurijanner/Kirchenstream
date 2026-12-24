@@ -1,6 +1,7 @@
 """Tests der Ablaufsteuerung mit nachgebildeter Hardware."""
 
 import asyncio
+from datetime import datetime
 
 from fakes import LIVE, NO_NETWORK, NOT_LIVE, FakeCec, FakePlayer, FakeResolver
 
@@ -383,5 +384,72 @@ def test_overdue_with_past_time_also_waits(tmp_path):
         clock[0] += 30 * 60  # Übertragung beginnt nie
         await asyncio.wait_for(app.session_task, 2)
         assert player.screens[-1] == "not_live"
+
+    asyncio.run(scenario())
+
+
+def make_memory_app(tmp_path, resolver, sched_in, clock):
+    from kirchenstream.schedule import ScheduleMemory
+    app, player, cec = make_sched_app(tmp_path, resolver, sched_in, clock)
+    app.memory = ScheduleMemory(tmp_path / "termine.json", clock=lambda: clock[0])
+    return app, player, cec
+
+
+def test_failed_stream_hours_ago_points_to_next(tmp_path):
+    """Übertragung um 17 Uhr ausgefallen, Druck um 19 Uhr: Hinweis auf 22 Uhr, kein Warten."""
+    async def scenario():
+        clock = [1_800_000_000.0]
+        app, player, cec = make_memory_app(
+            tmp_path, FakeResolver(ResolveResult(Status.NOT_LIVE, upcoming=True, video_id="v17",
+                                                 title="Gottesdienst")), 3 * 3600, clock)
+        app.memory.remember("v17", clock[0] - 2 * 3600)  # um 17 Uhr geplant, gemerkt
+        app.press()
+        await app.session_task
+        assert player.screens[-1] == "not_live_next"
+        assert "waiting_soon" not in player.screens
+
+    asyncio.run(scenario())
+
+
+def test_failed_stream_but_next_soon_shows_countdown(tmp_path):
+    """Druck um 21:40: ausgefallene 17-Uhr-Übertragung ignorieren, Countdown bis 22 Uhr."""
+    async def scenario():
+        clock = [1_800_000_000.0]
+        app, player, cec = make_memory_app(
+            tmp_path, FakeResolver(ResolveResult(Status.NOT_LIVE, upcoming=True, video_id="v17",
+                                                 title="Gottesdienst")), 20 * 60, clock)
+        app.memory.remember("v17", clock[0] - 4 * 3600)
+        app.press()
+        await until(lambda: bool(player.screens) and player.screens[-1] == "waiting")
+        app.press()
+        await app.session_task
+
+    asyncio.run(scenario())
+
+
+def test_stream_late_by_25_minutes_still_waits(tmp_path):
+    async def scenario():
+        clock = [1_800_000_000.0]
+        app, player, cec = make_memory_app(
+            tmp_path, FakeResolver(ResolveResult(Status.NOT_LIVE, upcoming=True, video_id="v17",
+                                                 title="Gottesdienst")), 5 * 3600, clock)
+        app.memory.remember("v17", clock[0] - 25 * 60)
+        app.press()
+        await until(lambda: bool(player.screens) and player.screens[-1] == "waiting_soon")
+        app.press()
+        await app.session_task
+
+    asyncio.run(scenario())
+
+
+def test_old_upcoming_without_time_from_yesterday_is_ignored(tmp_path):
+    async def scenario():
+        clock = [datetime(2026, 12, 25, 9, 0).timestamp()]
+        old = ResolveResult(Status.NOT_LIVE, upcoming=True, video_id="x",
+                            title="Gottesdienst am 24. Dezember 2026")
+        app, player, cec = make_memory_app(tmp_path, FakeResolver(old), 3 * 3600, clock)
+        app.press()
+        await app.session_task
+        assert player.screens[-1] == "not_live_next"
 
     asyncio.run(scenario())

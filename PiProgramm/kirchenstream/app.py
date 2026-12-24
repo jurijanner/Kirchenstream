@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import enum
+from datetime import datetime
 import logging
 import math
 import time
@@ -31,7 +32,7 @@ from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
 from .config import Config
-from .schedule import describe_start
+from .schedule import date_from_title, describe_start
 from .screens import Screen, Screens
 from .stream import PlayTarget, ResolveResult, Status
 
@@ -72,7 +73,7 @@ STATUS_SCREENS = {
 class App:
     def __init__(self, cfg: Config, player, cec, resolver, screens: Screens,
                  clock: Callable[[], float] = time.monotonic, schedule=None,
-                 wallclock: Callable[[], float] = time.time):
+                 wallclock: Callable[[], float] = time.time, memory=None):
         self.cfg = cfg
         self.player = player
         self.cec = cec
@@ -81,6 +82,7 @@ class App:
         self.clock = clock
         self.schedule = schedule      # sucht angekündigte Übertragungen (optional)
         self.wallclock = wallclock    # echte Uhrzeit für Startzeiten
+        self.memory = memory          # gemerkte Startzeiten (ScheduleMemory, optional)
         self._state = State.IDLE
         self._session: Session | None = None
         self._session_task: asyncio.Task | None = None
@@ -271,36 +273,73 @@ class App:
             return await self._notice(session, STATUS_SCREENS.get(result.status, "error"),
                                       timing.notice_duration)
 
-        # Keine Übertragung: Ist eine angekündigt?
+        # Keine Übertragung: Ist eine angekündigt? Entscheidung siehe _plan_waiting.
         now = self.wallclock()
-        if result.upcoming and (result.next_start is None or result.next_start <= now) \
-                and timing.wait_before_start > 0:
-            # Die /live-Seite zeigt auf eine angekündigte Übertragung, deren Beginn schon
-            # erreicht ist (YouTube nennt dann oft keine Zeit mehr): Sie beginnt verspätet.
-            if schedule_task is not None and not schedule_task.done():
-                schedule_task.cancel()
-            log.info("Angekündigte Übertragung ist überfällig – warte auf den verspäteten Beginn")
-            return await self._wait_for_start(session, now)
-        next_start = result.next_start
-        if next_start is not None and schedule_task is not None and not schedule_task.done():
-            schedule_task.cancel()  # /live kennt den Termin schon, Liste nicht nötig
-        if next_start is None and schedule_task is not None:
-            outcome, value = await self._wait(session, schedule_task)
-            if outcome is Outcome.ABORTED:
-                return False
-            if outcome is Outcome.BUTTON:
-                return True
-            next_start = value
-        if next_start is not None:
-            until_start = next_start - now
-            if (timing.wait_before_start > 0 and until_start <= timing.wait_before_start * 60
-                    and -until_start <= timing.wait_after_start * 60):
-                return await self._wait_for_start(session, next_start)
-            if until_start > 0:
-                screen = await asyncio.to_thread(
-                    self.screens.custom, "not_live_next", wann=describe_start(next_start, now))
-                return await self._notice(session, screen, timing.notice_duration)
+        live_ts = result.next_start
+        if result.upcoming and self.memory is not None:
+            if live_ts is not None:
+                self.memory.remember(result.video_id, live_ts)
+            else:
+                live_ts = self.memory.get(result.video_id)  # Zeit von früher gemerkt
+        # Die /live-Seite zeigt eine überfällige Übertragung, deren Zeit unbekannt ist.
+        # Ist sie von heute (laut Titel), beginnt sie vermutlich gerade verspätet.
+        live_pending = False
+        if result.upcoming and live_ts is None:
+            title_date = date_from_title(result.title)
+            live_pending = title_date is None or title_date >= datetime.fromtimestamp(now).date()
+
+        sched = None
+        if schedule_task is not None:
+            if live_ts is not None and live_ts > now and not schedule_task.done():
+                schedule_task.cancel()  # /live kennt den nächsten Termin schon
+            else:
+                outcome, value = await self._wait(session, schedule_task)
+                if outcome is Outcome.ABORTED:
+                    return False
+                if outcome is Outcome.BUTTON:
+                    return True
+                sched = value
+
+        plan = self._plan_waiting(now, live_ts, sched, live_pending)
+        if plan is not None:
+            start, deadline = plan
+            return await self._wait_for_start(session, start, deadline)
+        future = [t for t in (live_ts, sched) if t is not None and t > now]
+        if future:
+            next_start = min(future)
+            screen = await asyncio.to_thread(
+                self.screens.custom, "not_live_next", wann=describe_start(next_start, now))
+            return await self._notice(session, screen, timing.notice_duration)
         return await self._notice(session, "not_live", timing.notice_duration)
+
+    def _plan_waiting(self, now: float, live_ts: float | None, sched: float | None,
+                      live_pending: bool) -> tuple[float, float] | None:
+        """Entscheidet, ob gewartet wird. Liefert (Beginn, spätestes Ende des Wartens) oder None.
+
+        1. Eine Übertragung beginnt in höchstens wait_before_start Minuten → Countdown.
+        2. Eine Übertragung ist überfällig, aber höchstens late_start_window Minuten →
+           "beginnt gleich" (sie startet vermutlich verspätet).
+        3. /live zeigt eine überfällige Übertragung von heute ohne bekannte Zeit → wie 2.
+        Sonst ist die Übertragung ausgefallen bzw. noch zu weit weg: kein Warten.
+        """
+        timing = self.cfg.timing
+        if timing.wait_before_start <= 0:
+            return None
+        wait_after = timing.wait_after_start * 60
+        late = timing.late_start_window * 60
+        times = [t for t in (live_ts, sched) if t is not None]
+        soon = [t for t in times if now <= t <= now + timing.wait_before_start * 60]
+        if soon:
+            start = min(soon)
+            return start, start + wait_after
+        overdue = [t for t in times if now - late <= t < now]
+        if overdue:
+            start = max(overdue)
+            # Höchstens wait_after ab jetzt warten, und nicht über das Verspätungsfenster hinaus
+            return start, max(now + 120, min(now + wait_after, start + late))
+        if live_pending:
+            return now, now + wait_after
+        return None
 
     async def _notice(self, session: Session, kind: str | Screen, duration: float) -> bool:
         self._set_state(State.NOTICE)
@@ -310,9 +349,11 @@ class App:
         outcome, _ = await self._wait(session, asyncio.sleep(duration))
         return outcome is not Outcome.ABORTED
 
-    async def _wait_for_start(self, session: Session, start: float) -> bool:
+    async def _wait_for_start(self, session: Session, start: float, deadline: float | None = None) -> bool:
         """Übertragung beginnt bald: Hinweis zeigen, Fernseher anlassen, von selbst starten."""
         timing = self.cfg.timing
+        if deadline is None:
+            deadline = start + timing.wait_after_start * 60
         self._set_state(State.WAITING)
         log.info("Übertragung beginnt %s – warte darauf", describe_start(start, self.wallclock()))
         shift = 0
@@ -339,9 +380,10 @@ class App:
             if result.status is Status.LIVE and result.target is not None:
                 log.info("Übertragung hat begonnen")
                 return await self._play(session, result.target)
-            if result.next_start and result.next_start > self.wallclock():
+            if result.next_start and result.next_start > self.wallclock() and result.next_start != start:
                 start = result.next_start  # Beginn wurde nach hinten verschoben
-            if self.wallclock() - start > timing.wait_after_start * 60:
+                deadline = max(deadline, start + timing.wait_after_start * 60)
+            if self.wallclock() > deadline:
                 log.info("Übertragung hat nicht begonnen – gebe auf")
                 return await self._notice(session, "not_live", timing.notice_duration)
 

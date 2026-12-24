@@ -497,3 +497,24 @@ def test_power_on_waits_for_slow_tv_and_ignores_hdmi_drop():
 def test_upcoming_without_time_is_flagged():
     result = target_from_info({"live_status": "is_upcoming"}, allow_vod=False)
     assert result.status is Status.NOT_LIVE and result.upcoming and result.next_start is None
+
+
+def test_tv_power_falls_back_to_last_known_state():
+    """Metz kurz nach dem Hochfahren: keine Antwort auf die Abfrage, aber vorher Meldungen."""
+    from kirchenstream.cec import CecController
+
+    async def scenario():
+        ctl = CecController(config.CecConfig(), lambda k, d: None)
+        ctl.available = True
+        ctl.phys_addr = "4.0.0.0"
+
+        async def no_reply(predicate, timeout, *args, done_in_output=None):
+            return "", None
+        ctl._send_and_wait = no_reply
+        ctl._handle(CecMessage(True, 0, 15, "STANDBY"))
+        assert await ctl.tv_power() == "standby"
+        ctl._handle(CecMessage(True, 0, 15, "ACTIVE_SOURCE", {"phys-addr": "0.0.0.0"}))
+        assert await ctl.tv_power() == "on"  # zuletzt an (Fernsehprogramm)
+        assert await ctl.tv_power(quiet=True) is None  # beim Hochfahren-Warten keine Vermutung
+
+    asyncio.run(scenario())

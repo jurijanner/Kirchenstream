@@ -56,7 +56,9 @@ allow_vod = false
 # Beginnt die nächste angekündigte Übertragung in höchstens so vielen Minuten,
 # bleibt der Fernseher an und der Gottesdienst startet von selbst (0 = nie warten).
 # wait_before_start = 30
-# wait_after_start = 20   # so lange nach der geplanten Zeit noch warten (Minuten)
+# wait_after_start = 20   # höchstens so lange nach dem Tastendruck warten (Minuten)
+# late_start_window = 60  # bis so lange nach der geplanten Zeit gilt sie als "verspätet",
+#                         # danach als ausgefallen (Hinweis auf die nächste Übertragung)
 # notice_duration = 30    # Tafel "Aktuell läuft keine Übertragung" (Sekunden)
 # ended_duration = 10     # Tafel "Die Übertragung ist beendet" (Sekunden)
 # reconnect_window = 120  # so lange nach einem Abbruch neu verbinden (Sekunden)

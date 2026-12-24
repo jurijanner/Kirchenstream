@@ -27,7 +27,7 @@ from .button import GpioButton
 from .cec import CecController
 from .player import MpvPlayer, default_runtime_dir
 from .screens import Screens
-from .schedule import ScheduleFinder, describe_start
+from .schedule import ScheduleFinder, ScheduleMemory, describe_start
 from .stream import Resolver
 from .vlc_player import VlcPlayer
 
@@ -73,8 +73,9 @@ async def run_service(cfg: config.Config, runtime_dir: Path) -> None:
     resolver = Resolver(cfg.stream)
     app: App
     cec = CecController(cfg.cec, lambda kind, data: app.on_cec_event(kind, data))
-    schedule = ScheduleFinder(cfg.stream) if cfg.stream.schedule_enabled else None
-    app = App(cfg, player, cec, resolver, screens, schedule=schedule)
+    memory = ScheduleMemory(cfg.stream.schedule_memory)
+    schedule = ScheduleFinder(cfg.stream, memory=memory) if cfg.stream.schedule_enabled else None
+    app = App(cfg, player, cec, resolver, screens, schedule=schedule, memory=memory)
 
     button = GpioButton(cfg.button, loop, app.press)
     button.start()

@@ -73,6 +73,10 @@ class StreamConfig:
     # Liste der Livestreams des Kanals. Leer = aus url abgeleitet (…/live → …/streams).
     schedule_url: str = ""
     schedule_timeout: float = 45.0
+    # Gemerkte Startzeiten angekündigter Übertragungen. YouTube nennt die Zeit nicht
+    # mehr, sobald sie überschritten ist – so lässt sich "verspätet" von "ausgefallen"
+    # unterscheiden.
+    schedule_memory: str = "/var/lib/kirchenstream/termine.json"
 
 
 @dataclass
@@ -166,8 +170,12 @@ class TimingConfig:
     # Beginnt die nächste Übertragung in höchstens so vielen Minuten, bleibt der
     # Fernseher an und der Gottesdienst startet von selbst. 0 = nie warten.
     wait_before_start: float = 30.0
-    # So lange nach der geplanten Zeit wird noch gewartet (Minuten).
+    # So lange wird nach einem Tastendruck höchstens gewartet, wenn die Übertragung
+    # nicht pünktlich beginnt (Minuten).
     wait_after_start: float = 20.0
+    # Bis so lange nach der geplanten Zeit gilt eine nicht gestartete Übertragung als
+    # "verspätet" (Countdown/Warten). Danach als ausgefallen: Hinweis auf die nächste.
+    late_start_window: float = 60.0
     # Abstand der Nachfragen bei YouTube während des Wartens (Sekunden).
     wait_poll_interval: float = 60.0
 

@@ -17,6 +17,7 @@ import logging
 import re
 import time
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from .config import StreamConfig
 from .stream import _kill_group
@@ -114,10 +115,44 @@ def streams_url_for(cfg: StreamConfig) -> str | None:
     return None
 
 
+class ScheduleMemory:
+    """Merkt sich die Startzeiten angekündigter Videos (Video-ID → Unix-Zeit) in einer Datei."""
+
+    KEEP_SECONDS = 14 * 86400
+
+    def __init__(self, path: str | Path | None, clock=time.time):
+        self.path = Path(path) if path else None
+        self.clock = clock
+        self._data: dict[str, float] = {}
+        if self.path and self.path.exists():
+            try:
+                raw = json.loads(self.path.read_text())
+                self._data = {str(k): float(v) for k, v in raw.items()}
+            except (OSError, ValueError, AttributeError):
+                log.warning("Terminspeicher %s unlesbar – beginne neu", self.path)
+
+    def get(self, video_id: str | None) -> float | None:
+        return self._data.get(video_id) if video_id else None
+
+    def remember(self, video_id: str | None, ts: float | None) -> None:
+        if not video_id or ts is None or self._data.get(video_id) == ts:
+            return
+        self._data[video_id] = float(ts)
+        now = self.clock()
+        self._data = {k: v for k, v in self._data.items() if v > now - self.KEEP_SECONDS}
+        if self.path:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self.path.write_text(json.dumps(self._data))
+            except OSError as exc:
+                log.warning("Terminspeicher nicht schreibbar: %s", exc)
+
+
 class ScheduleFinder:
-    def __init__(self, cfg: StreamConfig, clock=time.time):
+    def __init__(self, cfg: StreamConfig, clock=time.time, memory: ScheduleMemory | None = None):
         self.cfg = cfg
         self.clock = clock
+        self.memory = memory
         self._cache: tuple[float, float | None] | None = None
 
     async def _json(self, args: list[str]) -> dict | None:
@@ -155,8 +190,10 @@ class ScheduleFinder:
         if info and info.get("live_status") == "is_upcoming":
             ts = info.get("release_timestamp")
             if isinstance(ts, (int, float)):
+                if self.memory:
+                    self.memory.remember(video_id, float(ts))
                 return float(ts)
-        return None
+        return self.memory.get(video_id) if self.memory else None
 
     async def next_start(self) -> float | None:
         """Geplanter Beginn der nächsten Übertragung (Unix-Zeit) oder None."""
@@ -174,6 +211,10 @@ class ScheduleFinder:
             return None  # Fehler nicht zwischenspeichern
         entries = data.get("entries") or []
         times, unknown = upcoming_from_entries(entries, now)
+        if self.memory:
+            for entry in entries:
+                if isinstance(entry, dict) and isinstance(entry.get("release_timestamp"), (int, float)):
+                    self.memory.remember(str(entry.get("id")), float(entry["release_timestamp"]))
         if not times and unknown:
             candidates = lookup_order(entries, unknown, now)[:3]
             log.info("Keine Startzeiten in der Liste – schlage %d Videos einzeln nach", len(candidates))

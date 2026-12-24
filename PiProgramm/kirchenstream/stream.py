@@ -48,6 +48,8 @@ class ResolveResult:
     # Die /live-Seite zeigt auf eine angekündigte, noch nicht gestartete Übertragung.
     # Ist sie überfällig, liefert YouTube oft keine Startzeit mehr.
     upcoming: bool = False
+    video_id: str | None = None
+    title: str = ""
 
 
 # Meldungen von yt-dlp, die bedeuten: Es läuft gerade nichts.
@@ -98,7 +100,8 @@ def target_from_info(info: dict, allow_vod: bool) -> ResolveResult:
         if live_status == "is_upcoming":
             ts = info.get("release_timestamp")
             return ResolveResult(Status.NOT_LIVE, detail="angekündigt", upcoming=True,
-                                 next_start=float(ts) if isinstance(ts, (int, float)) else None)
+                                 next_start=float(ts) if isinstance(ts, (int, float)) else None,
+                                 video_id=info.get("id"), title=title)
         playable_vod = allow_vod and live_status in (None, "not_live", "was_live")
         if not playable_vod:
             return ResolveResult(Status.NOT_LIVE, detail=f"live_status={live_status}")
