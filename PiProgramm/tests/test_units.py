@@ -492,3 +492,8 @@ def test_power_on_waits_for_slow_tv_and_ignores_hdmi_drop():
         await ctl.close()
 
     asyncio.run(scenario())
+
+
+def test_upcoming_without_time_is_flagged():
+    result = target_from_info({"live_status": "is_upcoming"}, allow_vod=False)
+    assert result.status is Status.NOT_LIVE and result.upcoming and result.next_start is None

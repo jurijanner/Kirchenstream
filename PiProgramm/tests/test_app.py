@@ -355,3 +355,33 @@ def test_output_restarted_when_hdmi_dropped_during_boot(tmp_path):
         assert cec.calls[:4] == ["tv_power", "power_on", "assert", "reassert_later"]
 
     asyncio.run(scenario())
+
+
+def test_overdue_upcoming_stream_waits_for_late_start(tmp_path):
+    """24.12.: /live zeigt die 17-Uhr-Übertragung noch als angekündigt, ohne Zeit (verspätet)."""
+    async def scenario():
+        clock = [1_800_000_000.0]
+        overdue = ResolveResult(Status.NOT_LIVE, upcoming=True, next_start=None)
+        app, player, cec = make_sched_app(tmp_path, FakeResolver(overdue, overdue, LIVE), 5 * 3600, clock)
+        app.press()
+        await until(lambda: app.state is State.PLAYING)
+        assert "waiting_soon" in player.screens  # "Die Übertragung beginnt gleich"
+        assert "not_live_next" not in player.screens  # nicht auf 22 Uhr vertröstet
+        app.on_cec_event("source_lost", {})
+        await app.session_task
+
+    asyncio.run(scenario())
+
+
+def test_overdue_with_past_time_also_waits(tmp_path):
+    async def scenario():
+        clock = [1_800_000_000.0]
+        late = ResolveResult(Status.NOT_LIVE, upcoming=True, next_start=clock[0] - 40 * 60)
+        app, player, cec = make_sched_app(tmp_path, FakeResolver(late), None, clock)
+        app.press()
+        await until(lambda: app.state is State.WAITING)
+        clock[0] += 30 * 60  # Übertragung beginnt nie
+        await asyncio.wait_for(app.session_task, 2)
+        assert player.screens[-1] == "not_live"
+
+    asyncio.run(scenario())

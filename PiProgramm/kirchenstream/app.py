@@ -272,6 +272,15 @@ class App:
                                       timing.notice_duration)
 
         # Keine Übertragung: Ist eine angekündigt?
+        now = self.wallclock()
+        if result.upcoming and (result.next_start is None or result.next_start <= now) \
+                and timing.wait_before_start > 0:
+            # Die /live-Seite zeigt auf eine angekündigte Übertragung, deren Beginn schon
+            # erreicht ist (YouTube nennt dann oft keine Zeit mehr): Sie beginnt verspätet.
+            if schedule_task is not None and not schedule_task.done():
+                schedule_task.cancel()
+            log.info("Angekündigte Übertragung ist überfällig – warte auf den verspäteten Beginn")
+            return await self._wait_for_start(session, now)
         next_start = result.next_start
         if next_start is not None and schedule_task is not None and not schedule_task.done():
             schedule_task.cancel()  # /live kennt den Termin schon, Liste nicht nötig
@@ -282,7 +291,6 @@ class App:
             if outcome is Outcome.BUTTON:
                 return True
             next_start = value
-        now = self.wallclock()
         if next_start is not None:
             until_start = next_start - now
             if (timing.wait_before_start > 0 and until_start <= timing.wait_before_start * 60
@@ -331,8 +339,8 @@ class App:
             if result.status is Status.LIVE and result.target is not None:
                 log.info("Übertragung hat begonnen")
                 return await self._play(session, result.target)
-            if result.next_start:
-                start = result.next_start  # Beginn wurde verschoben
+            if result.next_start and result.next_start > self.wallclock():
+                start = result.next_start  # Beginn wurde nach hinten verschoben
             if self.wallclock() - start > timing.wait_after_start * 60:
                 log.info("Übertragung hat nicht begonnen – gebe auf")
                 return await self._notice(session, "not_live", timing.notice_duration)
